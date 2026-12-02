@@ -45,26 +45,18 @@ npm install
 | --- | --- |
 | `npm run build` | Compile TypeScript from `src/` into `dist/`. |
 | `npm run lint` | Lint with ESLint (fails on warnings). |
-| `npm run watch` | Build and run a local Homebridge instance with nodemon. It rebuilds and restarts on any change in `src/`. |
-| `npm run dev:reset` | Wipe the local Homebridge instance (pairing, cached accessories, Config UI state) and start fresh with a new bridge identity. |
+| `npm run watch` | Build and run a local Homebridge in debug mode with nodemon. It rebuilds and restarts on any change in `src/`. |
+| `npm run dev:reset` | Wipe the local Homebridge instance (pairing, cached accessories) and start fresh with a new bridge identity. |
 
 ### Local Homebridge instance
 
-`npm run watch` runs Homebridge with `test/hbConfig/` as its storage directory. That directory is git-ignored and created from [`test/config.json`](./test/config.json) on first run. Edit `test/config.json` to change the default dev setup, then run `npm run dev:reset` to apply it.
+`npm run watch` runs the project's own copy of Homebridge with `test/hbConfig/` as its storage directory and loads the plugin straight from this folder (`-P .`). `test/hbConfig/` is git-ignored and created from [`test/config.json`](./test/config.json) on first run. Edit `test/config.json` to change the default dev setup, then run `npm run dev:reset` to apply it.
 
-- Pair the bridge from the Home app with setup code `031-45-154`.
-- The Homebridge Config UI is available at http://localhost:8581 (no login), which is handy for trying out `config.schema.json`.
+- Pair the bridge from the Home app with the QR code in the log, or with setup code `031-45-154`.
+- The dev bridge uses port 51827, so it can run alongside a global Homebridge on the default port 51826.
 
 `npm run dev:reset` generates a new random bridge username (MAC address) each time, so iOS sees a brand new bridge and doesn't get stuck on a stale pairing. Remove the old bridge from the Home app after a reset.
 
-### Project layout
-
-- [`src/index.ts`](./src/index.ts): registers the platform with Homebridge.
-- [`src/platform.ts`](./src/platform.ts): creates, restores and removes one accessory per configured doorbell.
-- [`src/doorbellAccessory.ts`](./src/doorbellAccessory.ts): a Doorbell Camera accessory using HAP's `DoorbellController`. Call `ring()` to send a doorbell press to HomeKit.
-- [`src/streamingDelegate.ts`](./src/streamingDelegate.ts): ffmpeg-based snapshots and SRTP video streaming.
-- [`src/settings.ts`](./src/settings.ts): plugin and platform names.
-- [`config.schema.json`](./config.schema.json): config form for the Homebridge UI.
 
 ### Publishing
 

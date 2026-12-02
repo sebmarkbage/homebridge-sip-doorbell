@@ -1,8 +1,8 @@
 // Sets up the throwaway Homebridge storage directory used by `npm run watch`.
 //
 //   node scripts/dev-config.js          Create test/hbConfig/ from test/config.json if it doesn't exist yet.
-//   node scripts/dev-config.js --reset  Wipe test/hbConfig/ (pairings, cached accessories, config UI state)
-//                                       and recreate it with a fresh bridge identity.
+//   node scripts/dev-config.js --reset  Wipe test/hbConfig/ (pairings, cached accessories) and recreate it
+//                                       with a fresh bridge identity.
 //
 // A new random bridge username (MAC) is generated on every reset so that iOS treats the
 // bridge as a brand new device and doesn't get confused by a stale pairing.
@@ -17,9 +17,7 @@ const seedPath = join(root, 'test', 'config.json');
 const storagePath = join(root, 'test', 'hbConfig');
 const configPath = join(storagePath, 'config.json');
 
-const reset = process.argv.includes('--reset');
-
-if (reset) {
+if (process.argv.includes('--reset')) {
   rmSync(storagePath, { recursive: true, force: true });
   console.log('Removed', storagePath);
 } else if (existsSync(configPath)) {
