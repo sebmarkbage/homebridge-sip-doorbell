@@ -1,6 +1,6 @@
 # Homebridge SIP Doorbell
 
-A [Homebridge](https://homebridge.io) plugin that exposes one or more SIP doorbells to HomeKit as **Doorbell Camera** accessories (doorbell press notifications plus live video and snapshots).
+A [Homebridge](https://homebridge.io) plugin that exposes SIP compatible doorbells or intercoms along with a camera feed to HomeKit as **Doorbell Camera** accessories.
 
 > Status: early development. Streaming currently uses an ffmpeg test pattern as the video source.
 
