@@ -1,0 +1,64 @@
+{
+  "pluginAlias": "SipDoorbell",
+  "pluginType": "platform",
+  "singular": true,
+  "strictValidation": false,
+  "headerDisplay": "Exposes one or more SIP doorbells to HomeKit as Doorbell Camera accessories.",
+  "schema": {
+    "type": "object",
+    "required": ["name"],
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "SIP Doorbell"
+      },
+      "cameras": {
+        "title": "Doorbells",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "title": "Doorbell",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "description": "Name of the doorbell as shown in HomeKit."
+            },
+            "id": {
+              "title": "Unique ID",
+              "type": "string",
+              "description": "Stable identifier for this doorbell. Defaults to the name. Set this if you want to be able to rename the doorbell without HomeKit treating it as a new accessory."
+            },
+            "manufacturer": {
+              "title": "Manufacturer",
+              "type": "string"
+            },
+            "model": {
+              "title": "Model",
+              "type": "string"
+            },
+            "serialNumber": {
+              "title": "Serial Number",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "videoProcessor": {
+        "title": "FFmpeg Path",
+        "type": "string",
+        "description": "Path to a custom ffmpeg binary. Defaults to the one bundled by ffmpeg-for-homebridge, or ffmpeg on PATH."
+      },
+      "debug": {
+        "title": "Debug FFmpeg",
+        "type": "boolean",
+        "default": false,
+        "description": "Log ffmpeg output."
+      }
+    }
+  }
+}

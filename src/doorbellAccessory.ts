@@ -1,0 +1,76 @@
+import type { DoorbellController, PlatformAccessory } from 'homebridge';
+
+import type { DoorbellConfig } from './config.js';
+import type { SipDoorbellPlatform } from './platform.js';
+import { PLUGIN_NAME } from './settings.js';
+import { StreamingDelegate } from './streamingDelegate.js';
+
+/**
+ * A single Doorbell Camera accessory. Uses HAP's DoorbellController, which adds the
+ * Doorbell service (programmable switch event) on top of the camera RTP management.
+ */
+export class DoorbellCameraAccessory {
+  private readonly controller: DoorbellController;
+
+  constructor(
+    private readonly platform: SipDoorbellPlatform,
+    private readonly accessory: PlatformAccessory,
+    private readonly config: DoorbellConfig,
+  ) {
+    const { hap } = platform.api;
+    const log = platform.log;
+
+    accessory.on('identify', () => {
+      log.info('%s identified!', accessory.displayName);
+    });
+
+    accessory.getService(hap.Service.AccessoryInformation)!
+      .setCharacteristic(hap.Characteristic.Manufacturer, config.manufacturer ?? 'Homebridge')
+      .setCharacteristic(hap.Characteristic.Model, config.model ?? PLUGIN_NAME)
+      .setCharacteristic(hap.Characteristic.SerialNumber, config.serialNumber ?? accessory.UUID);
+
+    const delegate = new StreamingDelegate(hap, log, accessory.displayName, {
+      videoProcessor: platform.config.videoProcessor,
+      debug: platform.config.debug ?? false,
+    });
+
+    this.controller = new hap.DoorbellController({
+      cameraStreamCount: 2, // HomeKit requires at least 2 streams, but 1 is also just fine
+      delegate,
+      streamingOptions: {
+        supportedCryptoSuites: [hap.SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80],
+        video: {
+          codec: {
+            profiles: [hap.H264Profile.BASELINE, hap.H264Profile.MAIN, hap.H264Profile.HIGH],
+            levels: [hap.H264Level.LEVEL3_1, hap.H264Level.LEVEL3_2, hap.H264Level.LEVEL4_0],
+          },
+          resolutions: [
+            [1920, 1080, 30], // width, height, framerate
+            [1280, 960, 30],
+            [1280, 720, 30],
+            [1024, 768, 30],
+            [640, 480, 30],
+            [640, 360, 30],
+            [480, 360, 30],
+            [480, 270, 30],
+            [320, 240, 30],
+            [320, 240, 15], // Apple Watch requires this configuration
+            [320, 180, 30],
+          ],
+        },
+        // Audio is omitted for now; HAP-NodeJS will fake an appropriate audio codec.
+      },
+    });
+    delegate.controller = this.controller;
+
+    accessory.configureController(this.controller);
+  }
+
+  /**
+   * Fires a doorbell press event in HomeKit.
+   */
+  ring() {
+    this.platform.log.info('%s: ding dong', this.accessory.displayName);
+    this.controller.ringDoorbell();
+  }
+}

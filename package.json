@@ -1,0 +1,67 @@
+{
+  "name": "homebridge-sip-doorbell",
+  "displayName": "Homebridge SIP Doorbell",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Exposes SIP doorbells to HomeKit as Doorbell Camera accessories.",
+  "author": "Sebastian Markbåge",
+  "license": "MIT",
+  "homepage": "https://github.com/sebmarkbage/homebridge-sip-doorbell#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sebmarkbage/homebridge-sip-doorbell.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sebmarkbage/homebridge-sip-doorbell/issues"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "supports-hap",
+    "doorbell",
+    "camera",
+    "sip"
+  ],
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "config.schema.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0",
+    "homebridge": "^1.8.0 || ^2.0.0"
+  },
+  "scripts": {
+    "build": "rimraf ./dist && tsc",
+    "lint": "eslint . --max-warnings=0",
+    "prepublishOnly": "npm run lint && npm run build",
+    "dev:config": "node scripts/dev-config.js",
+    "dev:reset": "node scripts/dev-config.js --reset",
+    "watch": "npm run build && npm link && npm run dev:config && nodemon"
+  },
+  "dependencies": {
+    "ffmpeg-for-homebridge": "^2.2.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.9.0",
+    "homebridge": "^2.5.1",
+    "homebridge-config-ui-x": "^5.30.2",
+    "nodemon": "^3.1.14",
+    "rimraf": "^6.1.3",
+    "ts-node": "^10.9.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.67.0"
+  },
+  "allowScripts": {
+    "ffmpeg-for-homebridge": true,
+    "@homebridge/node-pty-prebuilt-multiarch": true,
+    "fsevents": true,
+    "@scarf/scarf": false,
+    "macos-temperature-sensor": false,
+    "osx-temperature-sensor": false
+  }
+}
