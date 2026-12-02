@@ -39,7 +39,7 @@
     "prepublishOnly": "npm run lint && npm run build",
     "dev:config": "node scripts/dev-config.js",
     "dev:reset": "node scripts/dev-config.js --reset",
-    "watch": "npm run build && npm link && npm run dev:config && nodemon"
+    "watch": "npm run build && npm run dev:config && nodemon"
   },
   "dependencies": {
     "ffmpeg-for-homebridge": "^2.2.2"

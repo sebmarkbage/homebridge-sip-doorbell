@@ -45,7 +45,7 @@ npm install
 | --- | --- |
 | `npm run build` | Compile TypeScript from `src/` into `dist/`. |
 | `npm run lint` | Lint with ESLint (fails on warnings). |
-| `npm run watch` | Build, `npm link` the plugin, and run a local Homebridge instance with nodemon. It rebuilds and restarts on any change in `src/`. |
+| `npm run watch` | Build and run a local Homebridge instance with nodemon. It rebuilds and restarts on any change in `src/`. |
 | `npm run dev:reset` | Wipe the local Homebridge instance (pairing, cached accessories, Config UI state) and start fresh with a new bridge identity. |
 
 ### Local Homebridge instance
