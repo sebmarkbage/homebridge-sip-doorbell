@@ -6,7 +6,9 @@
   "headerDisplay": "Exposes one or more SIP doorbells to HomeKit as Doorbell Camera accessories.",
   "schema": {
     "type": "object",
-    "required": ["name"],
+    "required": [
+      "name"
+    ],
     "additionalProperties": false,
     "properties": {
       "name": {
@@ -20,13 +22,15 @@
         "items": {
           "type": "object",
           "title": "Doorbell",
-          "required": ["name"],
+          "required": [
+            "name"
+          ],
           "additionalProperties": false,
           "properties": {
             "name": {
               "title": "Name",
               "type": "string",
-              "description": "Name of the doorbell as shown in HomeKit."
+              "description": "Name of the Camera as shown in HomeKit."
             },
             "id": {
               "title": "Unique ID",
@@ -44,6 +48,160 @@
             "serialNumber": {
               "title": "Serial Number",
               "type": "string"
+            },
+            "cameraURL": {
+              "title": "Camera Video URL",
+              "type": "string",
+              "description": "The URL of the camera stream. This can be an RTSP or HTTP stream."
+            },
+            "cameraStillImageURL": {
+              "title": "Camera Still Image URL",
+              "type": "string",
+              "description": "The URL of a still image from the camera. If not specified, the Camera URL will be used to generate a still image."
+            },
+            "maxStreams": {
+              "title": "Maximum Concurrent Streams",
+              "type": "integer",
+              "placeholder": 2,
+              "minimum": 1,
+              "description": "The maximum number of streams that will be allowed at once to this camera."
+            },
+            "maxWidth": {
+              "title": "Maximum Width",
+              "type": "integer",
+              "placeholder": 1280,
+              "multipleOf": 2,
+              "minimum": 0,
+              "description": "The maximum width used for video streamed to HomeKit. If set to 0, the resolution of the source is used. If not set, will use any size HomeKit requests."
+            },
+            "maxHeight": {
+              "title": "Maximum Height",
+              "type": "integer",
+              "placeholder": 720,
+              "multipleOf": 2,
+              "minimum": 0,
+              "description": "The maximum height used for video streamed to HomeKit. If set to 0, the resolution of the source is used. If not set, will use any size HomeKit requests."
+            },
+            "maxFPS": {
+              "title": "Maximum Framerate",
+              "type": "integer",
+              "placeholder": 30,
+              "minimum": 0,
+              "description": "The maximum frame rate used for video streamed to HomeKit. If set to 0, the framerate of the source is used. If not set, will use any framerate HomeKit requests."
+            },
+            "maxBitrate": {
+              "title": "Maximum Bitrate",
+              "type": "integer",
+              "placeholder": 299,
+              "minimum": 0,
+              "description": "The maximum bitrate used for video streamed to HomeKit, in kbit/s. If not set, will use any bitrate HomeKit requests."
+            },
+            "forceMax": {
+              "title": "Force Maximums",
+              "type": "boolean",
+              "description": "If set, the settings requested by HomeKit will be overridden with any 'maximum' values defined in this config."
+            },
+            "preserveRatio": {
+              "title": "Preserve Aspect Ratio",
+              "type": "boolean",
+              "description": "Preserves the aspect ratio of the source video."
+            },
+            "vcodec": {
+              "title": "Video Codec",
+              "type": "string",
+              "placeholder": "libx264",
+              "typeahead": {
+                "source": [
+                  "libx264",
+                  "h264_omx",
+                  "h264_videotoolbox",
+                  "copy"
+                ]
+              },
+              "description": "Set the codec used for encoding video sent to HomeKit, must be H.264-based. You can change to a hardware accelerated video codec with this option, if one is available."
+            },
+            "packetSize": {
+              "title": "Packet Size",
+              "type": "number",
+              "placeholder": 1316,
+              "multipleOf": 188,
+              "minimum": 188,
+              "description": "If audio or video is choppy try a smaller value."
+            },
+            "videoFilter": {
+              "title": "Additional Video Filters",
+              "type": "string",
+              "description": "Comma-delimited list of additional video filters for FFmpeg to run on the video. If 'none' is included, the default video filters are disabled."
+            },
+            "encoderOptions": {
+              "title": "Encoder Options",
+              "type": "string",
+              "placeholder": "-preset ultrafast -tune zerolatency",
+              "description": "Options to be passed to the video encoder."
+            },
+            "sipServerIP": {
+              "title": "SIP Registrar IP/Domain",
+              "type": "string",
+              "description": "The SIP server to connect to. If left blank, a port is opened locally to receive direct SIP calls to the Homebridge."
+            },
+            "sipServerPort": {
+              "title": "SIP Registrar Port",
+              "type": "number",
+              "default": 5060,
+              "description": "The port of the SIP server or the port to listen on for direct calls."
+            },
+            "sipUsername": {
+              "title": "SIP Username",
+              "type": "string",
+              "description": "The username to use when connecting to the SIP registrar or the username that receives direct calls."
+            },
+            "sipPassword": {
+              "title": "SIP Password",
+              "type": "string",
+              "description": "The password to use when connecting to the SIP registrar.",
+              "x-schema-form": {
+                "type": "password"
+              }
+            },
+            "sipTransport": {
+              "title": "SIP Transport",
+              "type": "string",
+              "enum": [
+                "UDP",
+                "TCP"
+              ],
+              "default": "UDP",
+              "description": "The transport protocol to use when connecting to the SIP server."
+            },
+            "sipAudioCodec": {
+              "title": "SIP Audio Codec",
+              "type": "string",
+              "enum": [
+                "PCMU",
+                "PCMA"
+              ],
+              "default": "PCMU",
+              "description": "The audio codec to use for SIP calls."
+            },
+            "answerDTMF": {
+              "title": "Answer DTMF",
+              "type": "string",
+              "description": "In case the doorbell expects a DTMF digit to answer a call, enter it here. A call is answered when the Talk button is pushed after receiving an incoming call."
+            },
+            "hangupDTMF": {
+              "title": "Hangup DTMF",
+              "type": "string",
+              "description": "When the Talk stream is inactive, the SIP Doorbell will automatically hang up the call. If the doorbell expects a DTMF command to end a call, enter it here."
+            },
+            "lockName": {
+              "title": "Lock Name",
+              "type": "string",
+              "description": "The name of the lock accessory. Defaults to the camera name + Lock."
+            },
+            "unlockDTMF": {
+              "title": "Unlock DTMF",
+              "type": "string",
+              "description": "The DTMF digits to send to the doorbell to unlock the door. If specified, a lock accessory will be added to HomeKit. Add it to the same room as the camera to have it appear as nearby accessories in the camera view. It only works during a call."
             }
           }
         }
@@ -60,5 +218,101 @@
         "description": "Log ffmpeg output."
       }
     }
-  }
+  },
+  "layout": [
+    {
+      "type": "section",
+      "title": "Doorbells",
+      "expandable": true,
+      "expanded": true,
+      "items": [
+        {
+          "key": "cameras",
+          "notitle": false,
+          "type": "tabarray",
+          "title": "{{ value.name || 'New Doorbell' }}",
+          "expandable": true,
+          "expanded": false,
+          "draggable": true,
+          "orderable": true,
+          "items": [
+            "cameras[].name",
+            {
+              "key": "cameras[]",
+              "type": "section",
+              "title": "Branding",
+              "expandable": true,
+              "expanded": false,
+              "items": [
+                "cameras[].id",
+                "cameras[].manufacturer",
+                "cameras[].model",
+                "cameras[].serialNumber"
+              ]
+            },
+            "cameras[].cameraURL",
+            "cameras[].cameraStillImageURL",
+            {
+              "key": "cameras[]",
+              "type": "section",
+              "title": "Video Options",
+              "expandable": true,
+              "expanded": false,
+              "items": [
+                "cameras[].maxStreams",
+                "cameras[].maxWidth",
+                "cameras[].maxHeight",
+                "cameras[].maxFPS",
+                "cameras[].maxBitrate",
+                "cameras[].forceMax",
+                "cameras[].preserveRatio",
+                "cameras[].vcodec",
+                "cameras[].packetSize",
+                "cameras[].videoFilter",
+                "cameras[].encoderOptions"
+              ]
+            },
+            "cameras[].sipServerIP",
+            "cameras[].sipServerPort",
+            "cameras[].sipUsername",
+            "cameras[].sipPassword",
+            {
+              "key": "cameras[]",
+              "type": "section",
+              "title": "SIP Options",
+              "expandable": true,
+              "expanded": false,
+              "items": [
+                "cameras[].sipTransport",
+                "cameras[].sipAudioCodec",
+                "cameras[].answerDTMF",
+                "cameras[].hangupDTMF"
+              ]
+            },
+            {
+              "key": "cameras[]",
+              "type": "section",
+              "title": "Lock",
+              "expandable": true,
+              "expanded": false,
+              "items": [
+                "cameras[].lockName",
+                "cameras[].unlockDTMF"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Advanced",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        "videoProcessor",
+        "debug"
+      ]
+    }
+  ]
 }

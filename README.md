@@ -2,6 +2,10 @@
 
 A [Homebridge](https://homebridge.io) plugin that exposes SIP compatible doorbells or intercoms along with a camera feed to HomeKit as **Doorbell Camera** accessories.
 
+It connects to a SIP server and listens for calls. When a call is received, the doorbell rings on HomeKit devices such as HomePods. When the Talk button is pressed on the Camera feed, the SIP call is answered. An optional Lock accessory is registered to send a DTMF command through the SIP stream to unlock the door. When the Talk stream is no longer active, the call is hung up.
+
+It's inspired by the approach in [`spbroot/sipdoorbell`](https://github.com/spbroot/sipdoorbell) but as a single contained plugin using a JS SIP implementation for easy installation.
+
 > Status: early development. Streaming currently uses an ffmpeg test pattern as the video source.
 
 ## Configuration
@@ -15,19 +19,69 @@ Configure it in the Homebridge UI, or add a platform to your `config.json`:
       "platform": "SipDoorbell",
       "name": "SIP Doorbell",
       "cameras": [
-        { "name": "Front Door" },
-        { "name": "Back Door", "id": "back-door", "manufacturer": "Acme", "model": "D100" }
+        {
+          "name": "Front Door",
+          "cameraURL": "rtsp://192.168.1.20:554/stream1",
+          "sipServerIP": "192.168.1.1",
+          "sipUsername": "homebridge",
+          "sipPassword": "secret",
+          "unlockDTMF": "#"
+        }
       ]
     }
   ]
 }
 ```
 
+Each entry in `cameras` is one doorbell with the following options. Only `name` is required.
+
 | Option | Description |
 | --- | --- |
-| `cameras[].name` | Name of the doorbell in HomeKit (required). |
-| `cameras[].id` | Stable unique id. Defaults to `name`. Set it if you want to rename a doorbell without HomeKit treating it as a new accessory. |
-| `cameras[].manufacturer` / `model` / `serialNumber` | Shown in the accessory details in the Home app. |
+| `name` | Name of the doorbell in HomeKit. |
+| `id` | Stable unique id. Defaults to `name`. Set it if you want to rename a doorbell without HomeKit treating it as a new accessory. |
+| `manufacturer` / `model` / `serialNumber` | Shown in the accessory details in the Home app. |
+| `cameraURL` | URL of the camera stream. Can be an RTSP or HTTP stream. |
+| `cameraStillImageURL` | URL of a still image from the camera. If not set, a still is taken from `cameraURL`. |
+
+**Video options**
+
+| Option | Description |
+| --- | --- |
+| `maxStreams` | Maximum number of concurrent streams to this camera (e.g. `2`). |
+| `maxWidth` / `maxHeight` | Maximum video size sent to HomeKit (e.g. `1280` × `720`). `0` uses the source resolution. If not set, any size HomeKit requests is used. |
+| `maxFPS` | Maximum frame rate (e.g. `30`). `0` uses the source frame rate. If not set, any frame rate HomeKit requests is used. |
+| `maxBitrate` | Maximum bitrate in kbit/s (e.g. `299`). If not set, any bitrate HomeKit requests is used. |
+| `forceMax` | Override the settings HomeKit requests with the maximums above. |
+| `preserveRatio` | Preserve the aspect ratio of the source video. |
+| `vcodec` | H.264 encoder for video sent to HomeKit (e.g. `libx264`, `h264_omx`, `h264_videotoolbox`, or `copy`). Use a hardware-accelerated encoder if one is available. |
+| `packetSize` | RTP packet size, a multiple of 188 (e.g. `1316`). Try a smaller value if audio or video is choppy. |
+| `videoFilter` | Comma-delimited list of additional ffmpeg video filters. Including `none` disables the default filters. |
+| `encoderOptions` | Options passed to the video encoder (e.g. `-preset ultrafast -tune zerolatency`). |
+
+**SIP**
+
+| Option | Description |
+| --- | --- |
+| `sipServerIP` | SIP registrar IP or domain to connect to. If left blank, a port is opened locally to receive direct SIP calls to Homebridge. |
+| `sipServerPort` | Port of the SIP registrar, or the local port to listen on for direct calls. Default `5060`. |
+| `sipUsername` | Username for the SIP registrar, or the username that receives direct calls. |
+| `sipPassword` | Password for the SIP registrar. |
+| `sipTransport` | `UDP` (default) or `TCP`. |
+| `sipAudioCodec` | `PCMU` (default) or `PCMA`. |
+| `answerDTMF` | DTMF digits to send to answer a call, if the doorbell expects one. The call is answered when Talk is pressed after an incoming call. |
+| `hangupDTMF` | DTMF digits to send to end a call, if the doorbell expects one. The call is hung up automatically when the Talk stream stops. |
+
+**Lock**
+
+| Option | Description |
+| --- | --- |
+| `unlockDTMF` | DTMF digits that unlock the door. If set, a lock accessory is added to HomeKit. Put it in the same room as the camera so it appears with the camera view. It only works during a call. |
+| `lockName` | Name of the lock accessory. Defaults to the doorbell name + "Lock". |
+
+**Platform options**
+
+| Option | Description |
+| --- | --- |
 | `videoProcessor` | Path to a custom ffmpeg binary. Defaults to the one from [`ffmpeg-for-homebridge`](https://github.com/homebridge/ffmpeg-for-homebridge), falling back to `ffmpeg` on `PATH`. |
 | `debug` | Log ffmpeg output. |
 
