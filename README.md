@@ -62,9 +62,9 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 
 | Option | Description |
 | --- | --- |
-| `sipServerIP` | SIP registrar IP or domain to connect to. If left blank, a port is opened locally to receive direct SIP calls to Homebridge. |
-| `sipServerPort` | Port of the SIP registrar, or the local port to listen on for direct calls. Default `5060`. |
-| `sipUsername` | Username for the SIP registrar, or the username that receives direct calls. |
+| `sipServerIP` | SIP registrar IP or domain to connect to. If left blank, a port is opened locally to receive P2P SIP calls to Homebridge. |
+| `sipServerPort` | Port of the SIP registrar, or the local port to listen on for P2P calls. Default `5060`. |
+| `sipUsername` | Username for the SIP registrar, or the username that receives P2P calls. |
 | `sipPassword` | Password for the SIP registrar. |
 | `sipTransport` | `UDP` (default) or `TCP`. |
 | `sipAudioCodec` | `PCMU` (default) or `PCMA`. |

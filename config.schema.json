@@ -142,18 +142,18 @@
             "sipServerIP": {
               "title": "SIP Registrar IP/Domain",
               "type": "string",
-              "description": "The SIP server to connect to. If left blank, a port is opened locally to receive direct SIP calls to the Homebridge."
+              "description": "The SIP server to connect to. If left blank, a port is opened locally to receive P2P SIP calls to the Homebridge."
             },
             "sipServerPort": {
               "title": "SIP Registrar Port",
               "type": "number",
               "default": 5060,
-              "description": "The port of the SIP server or the port to listen on for direct calls."
+              "description": "The port of the SIP server or the port to listen on for P2P calls."
             },
             "sipUsername": {
               "title": "SIP Username",
               "type": "string",
-              "description": "The username to use when connecting to the SIP registrar or the username that receives direct calls."
+              "description": "The username to use when connecting to the SIP registrar or the username that receives P2P calls."
             },
             "sipPassword": {
               "title": "SIP Password",

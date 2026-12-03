@@ -45,11 +45,11 @@ export interface DoorbellConfig {
   encoderOptions?: string;
 
   // SIP
-  /** SIP registrar to connect to. If unset, listens locally for direct SIP calls. */
+  /** SIP registrar to connect to. If unset, listens locally for P2P SIP calls. */
   sipServerIP?: string;
-  /** Port of the SIP registrar, or the local port to listen on for direct calls. Default 5060. */
+  /** Port of the SIP registrar, or the local port to listen on for P2P calls. Default 5060. */
   sipServerPort?: number;
-  /** Username for the SIP registrar, or the username that receives direct calls. */
+  /** Username for the SIP registrar, or the username that receives P2P calls. */
   sipUsername?: string;
   /** Password for the SIP registrar. */
   sipPassword?: string;
