@@ -5,6 +5,8 @@
 // Portions copyright (c) Vexyl AI (https://vexyl.ai) and contributors
 //
 // Released under the MIT License. See LICENSE in this directory.
+//
+// Modified for homebridge-sip-doorbell; see its git history for the changes.
 
 var util = require('util');
 var net = require('net');
@@ -1551,7 +1553,7 @@ function isGlobalFailure(status) {
 
 exports.isGlobalFailure = isGlobalFailure;
 
-function sequentialSearch(transaction, connect, addresses, rq, callback) {
+function sequentialSearch(transaction, connect, addresses, rq, callback, errorLog) {
   if(rq.method !== 'CANCEL') {
     if(!rq.headers.via) rq.headers.via = [];
     rq.headers.via.unshift({params:{}});
@@ -1736,7 +1738,7 @@ exports.create = function(options, callback) {
               var tx = origCreate(connection, rq, cb);
               txHandle._tx = tx;
               return tx;
-            }, transport.open.bind(transport), addresses, m, callback || function() {});
+            }, transport.open.bind(transport), addresses, m, callback || function() {}, errorLog);
           }
         });
 
@@ -1751,7 +1753,7 @@ exports.create = function(options, callback) {
       return uri.host === hostname ? decodeFlowToken(uri.user) : undefined;
     },
     isFlowUri: function(uri) {
-      return !!!decodeFlowUri(uri);
+      return !!this.decodeFlowUri(uri);
     },
     hostname: function() { return hostname; },
     destroy: function() {

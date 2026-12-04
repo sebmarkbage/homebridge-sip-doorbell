@@ -3,9 +3,16 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'vendor/**'],
+    ignores: ['dist/**'],
   },
   {
+    // The vendored SIP library keeps its own style; it's checked separately below.
+    ignores: ['vendor/**'],
+    extends: [eslint.configs.recommended, ...tseslint.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+    },
     rules: {
       'quotes': ['error', 'single'],
       'indent': ['error', 2, { 'SwitchCase': 0 }],
@@ -25,12 +32,6 @@ export default tseslint.config(
     },
   },
   {
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: 'module',
-    },
-  },
-  {
     files: ['scripts/**/*.js'],
     languageOptions: {
       globals: {
@@ -39,6 +40,22 @@ export default tseslint.config(
       },
     },
   },
-  eslint.configs.recommended,
-  ...tseslint.configs.recommended,
+  // Only undeclared variables, which throw at runtime, in the vendored SIP library.
+  {
+    files: ['vendor/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+      globals: {
+        require: 'readonly', module: 'writable', exports: 'writable', __dirname: 'readonly', __filename: 'readonly',
+        process: 'readonly', Buffer: 'readonly', console: 'readonly',
+        setTimeout: 'readonly', clearTimeout: 'readonly', setInterval: 'readonly', clearInterval: 'readonly',
+        setImmediate: 'readonly', clearImmediate: 'readonly',
+      },
+    },
+    rules: {
+      'no-undef': 'error',
+      'no-global-assign': 'error',
+    },
+  },
 );
