@@ -22,7 +22,7 @@ import type { Logging } from 'homebridge';
 
 import type { DoorbellConfig } from './config.js';
 import { PLUGIN_NAME } from './settings.js';
-import { SipCall } from './sipCall.js';
+import { SipCall, type SipCallOptions } from './sipCall.js';
 
 /** Sent as User-Agent on requests and Server on responses. */
 const USER_AGENT = PLUGIN_NAME;
@@ -34,7 +34,10 @@ const REGISTRATION_EXPIRES_SECONDS = 300;
 const KEEPALIVE_MS = 25_000;
 /** How long to wait before trying again when we can't reach the registrar. */
 const RETRY_MS = 30_000;
-/** Homebridge force-exits 5s after it starts shutting down. */
+// Homebridge force-exits 5s after it starts shutting down, so these
+// together must stay well under that.
+/** How long to wait for a call to hang up, including any hangup DTMF. */
+const HANGUP_TIMEOUT_MS = 2_000;
 const UNREGISTER_TIMEOUT_MS = 2_000;
 
 type Transport = 'udp' | 'tcp';
@@ -138,7 +141,7 @@ export class SipClient extends EventEmitter<SipClientEvents> {
   private readonly username?: string;
   private readonly password?: string;
   private readonly transport: Transport;
-  private readonly payloadType: number;
+  private readonly callOptions: SipCallOptions;
   private readonly allowedIps?: string[];
 
   private session?: Session;
@@ -158,8 +161,12 @@ export class SipClient extends EventEmitter<SipClientEvents> {
     this.username = config.sipUsername?.trim() || undefined;
     this.password = config.sipPassword || undefined;
     this.transport = config.sipTransport === 'TCP' ? 'tcp' : 'udp';
-    // 0 = PCMU (G.711 µ-law), 8 = PCMA (A-law).
-    this.payloadType = config.sipAudioCodec === 'PCMA' ? 8 : 0;
+    this.callOptions = {
+      // 0 = PCMU (G.711 µ-law), 8 = PCMA (A-law).
+      payloadType: config.sipAudioCodec === 'PCMA' ? 8 : 0,
+      answerDtmf: config.answerDTMF?.trim() || undefined,
+      hangupDtmf: config.hangupDTMF?.trim() || undefined,
+    };
     const allowedIps = String(config.sipAllowedIps ?? '').split(',').map(ip => ip.trim()).filter(ip => ip !== '');
     this.allowedIps = allowedIps.length ? allowedIps : undefined;
   }
@@ -317,6 +324,15 @@ export class SipClient extends EventEmitter<SipClientEvents> {
   }
 
   private async stopSession(session: Session, unregister = true): Promise<void> {
+    // Hang up ourselves before the stack stops: it would send BYE for an
+    // active call without the hangup DTMF, and drop a ringing one without
+    // telling the caller.
+    if (this.call && !this.call.isEnded) {
+      await Promise.race([
+        this.call.hangUp().catch(() => {}),
+        sleep(HANGUP_TIMEOUT_MS, undefined, { ref: false }),
+      ]);
+    }
     const { registration } = session;
     if (registration) {
       clearInterval(registration.keepalive);
@@ -329,11 +345,6 @@ export class SipClient extends EventEmitter<SipClientEvents> {
           sleep(UNREGISTER_TIMEOUT_MS, undefined, { ref: false }),
         ]);
       }
-    }
-    // The stack sends BYE for an active call but drops a ringing one
-    // without telling the caller.
-    if (this.call?.state === 'ringing') {
-      await this.call.hangUp().catch(() => {});
     }
     await session.stack.stop();
   }
@@ -371,7 +382,7 @@ export class SipClient extends EventEmitter<SipClientEvents> {
       }
     }
 
-    const call = new SipCall(dialog, this.payloadType, this.log, this.name);
+    const call = new SipCall(dialog, this.callOptions, this.log, this.name);
     this.call = call;
     this.log.info('[%s] Incoming call from %s', this.name, call.caller);
     call.on('ended', reason => {
