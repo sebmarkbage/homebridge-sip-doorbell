@@ -35,7 +35,7 @@ export class DoorbellCameraAccessory {
     });
 
     this.controller = new hap.DoorbellController({
-      cameraStreamCount: 2, // HomeKit requires at least 2 streams, but 1 is also just fine
+      cameraStreamCount: config.maxStreams ?? 2, // HomeKit requires at least 2 streams, but 1 is also just fine
       delegate,
       streamingOptions: {
         supportedCryptoSuites: [hap.SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80],
