@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { Dialog } from '@vexyl.ai/sip/stack';
 import type { Logging } from 'homebridge';
 
+import { CallAudioSender } from './callAudioSender.js';
 import { sendDtmf } from './dtmf.js';
 
 /**
@@ -45,6 +46,9 @@ export class SipCall extends EventEmitter<SipCallEvents> {
 
   private answering?: Promise<void>;
   private hangingUp?: Promise<void>;
+  private readonly audioSender: CallAudioSender;
+  /** Sends are queued so digits from different callers don't interleave. */
+  private dtmfQueue: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly dialog: Dialog,
@@ -53,10 +57,12 @@ export class SipCall extends EventEmitter<SipCallEvents> {
     private readonly name: string,
   ) {
     super();
+    this.audioSender = new CallAudioSender(dialog);
     const from = dialog.request?.headers.from;
     this.caller = `${from?.name ?? ''} ${from?.uri ?? 'unknown'}`.trim();
 
     dialog.on('end', reason => {
+      this.audioSender.pause();
       this.endReason = reason;
       this.setState('ended');
       this.emit('ended', reason);
@@ -109,9 +115,28 @@ export class SipCall extends EventEmitter<SipCallEvents> {
    * Sends DTMF digits (0-9, *, #, A-D) to the caller. Only works once the
    * call is active.
    */
-  async sendDtmf(digits: string): Promise<void> {
-    const method = await sendDtmf(this.dialog, digits);
-    this.log.debug('[%s] Sent DTMF %s via %s', this.name, digits, method);
+  sendDtmf(digits: string): Promise<void> {
+    const send = this.dtmfQueue.then(async () => {
+      // Events and in-band tones go out on the same RTP stream as the audio,
+      // so hold the audio off until they're done.
+      this.audioSender.pause();
+      try {
+        const method = await sendDtmf(this.dialog, digits);
+        this.log.debug('[%s] Sent DTMF %s via %s', this.name, digits, method);
+      } finally {
+        this.audioSender.resume();
+      }
+    });
+    this.dtmfQueue = send.catch(() => {});
+    return send;
+  }
+
+  /**
+   * Sends audio to the caller as 8kHz mono 16-bit little-endian PCM, as it
+   * comes in. Dropped unless the call is active.
+   */
+  sendAudio(pcm: Buffer): void {
+    this.audioSender.write(pcm);
   }
 
   private async end(): Promise<void> {

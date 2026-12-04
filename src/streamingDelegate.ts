@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 
-import { defaultFfmpegPath, FfmpegProcess } from '@homebridge/camera-utils';
+import { defaultFfmpegPath, FfmpegProcess, reservePorts, ReturnAudioTranscoder, RtpSplitter } from '@homebridge/camera-utils';
 import type {
   AudioInfo,
   CameraController,
@@ -18,7 +18,7 @@ import type {
   StreamSessionIdentifier,
 } from 'homebridge';
 
-import { CALL_AUDIO_INPUT, CallAudioFeed } from './callAudio.js';
+import { CALL_AUDIO_FORMAT, CallAudioFeed } from './callAudio.js';
 import type { DoorbellConfig } from './config.js';
 import type { SipClient } from './sipClient.js';
 
@@ -34,11 +34,25 @@ type SessionInfo = {
   audioCryptoSuite: SRTPCryptoSuites;
   audioSRTP: Buffer;
   audioSSRC: number;
+
+  /**
+   * The audio port we gave HomeKit. It receives the return (Talk) audio, and RTCP for
+   * both directions, which it routes to the ffmpeg processes on localhost.
+   */
+  returnAudioSplitter: RtpSplitter;
+  /** Local port the outgoing audio's ffmpeg gets HomeKit's RTCP on. */
+  audioRtcpPort: number;
+  prepareRequest: PrepareStreamRequest;
+  /** Cleans up if HomeKit never starts the session. */
+  expiry: NodeJS.Timeout;
 };
 
 type AudioStream = {
+  /** Call audio to HomeKit. */
   ffmpeg: FfmpegProcess;
   feed: CallAudioFeed;
+  /** Talk audio from HomeKit to the call. */
+  returnAudio: ReturnAudioTranscoder;
 };
 
 type OngoingSession = {
@@ -49,6 +63,24 @@ type OngoingSession = {
 
 /** Small enough for any network path; audio packets are tiny anyway. */
 const AUDIO_PACKET_SIZE = 188;
+/** HomeKit starts a prepared stream within seconds, if at all. */
+const PENDING_SESSION_TIMEOUT_MS = 30_000;
+
+/**
+ * Splits a stream of 16-bit PCM into whole samples. Pipe reads can end
+ * mid-sample, which would garble everything after it.
+ */
+class SampleAligner {
+  private partial: Buffer = Buffer.alloc(0);
+
+  /** Returns the whole samples received so far, keeping back any partial one. */
+  push(data: Buffer): Buffer {
+    const buffer = this.partial.length ? Buffer.concat([this.partial, data]) : data;
+    const end = buffer.length - (buffer.length % 2);
+    this.partial = buffer.subarray(end);
+    return buffer.subarray(0, end);
+  }
+}
 
 /** FfmpegProcess doesn't expose its child process. */
 function childOf(ffmpeg: FfmpegProcess): ChildProcess {
@@ -158,11 +190,29 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
   // called when iOS requests rtp setup
   prepareStream(request: PrepareStreamRequest, callback: PrepareStreamCallback): void {
-    const { video, audio } = request;
+    this.prepare(request).then(response => callback(undefined, response), (error: Error) => {
+      this.log.error('[%s] Failed to prepare stream: %s', this.name, error.message);
+      callback(error);
+    });
+  }
+
+  private async prepare(request: PrepareStreamRequest): Promise<PrepareStreamResponse> {
+    const { sessionID, video, audio } = request;
     const videoSSRC = this.hap.CameraController.generateSynchronisationSource();
     const audioSSRC = this.hap.CameraController.generateSynchronisationSource();
 
-    this.pendingSessions.set(request.sessionID, {
+    const returnAudioSplitter = new RtpSplitter();
+    let returnAudioPort: number;
+    let audioRtcpPort: number;
+    try {
+      [returnAudioPort, [audioRtcpPort]] = await Promise.all([returnAudioSplitter.portPromise, reservePorts({ count: 1 })]);
+    } catch (error) {
+      returnAudioSplitter.close();
+      throw error;
+    }
+
+    this.discardPending(sessionID);
+    this.pendingSessions.set(sessionID, {
       address: request.targetAddress,
       videoPort: video.port,
       videoCryptoSuite: video.srtpCryptoSuite,
@@ -172,6 +222,10 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       audioCryptoSuite: audio.srtpCryptoSuite,
       audioSRTP: Buffer.concat([audio.srtp_key, audio.srtp_salt]),
       audioSSRC,
+      returnAudioSplitter,
+      audioRtcpPort: audioRtcpPort!,
+      prepareRequest: request,
+      expiry: setTimeout(() => this.discardPending(sessionID), PENDING_SESSION_TIMEOUT_MS).unref(),
     });
 
     // `address` is omitted so HAP-NodeJS fills in the local address of the HAP connection.
@@ -183,13 +237,23 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         srtp_salt: video.srtp_salt,
       },
       audio: {
-        port: audio.port,
+        port: returnAudioPort!,
         ssrc: audioSSRC,
         srtp_key: audio.srtp_key,
         srtp_salt: audio.srtp_salt,
       },
     };
-    callback(undefined, response);
+    return response;
+  }
+
+  /** Forgets a prepared session that wasn't started, and releases its port. */
+  private discardPending(sessionId: StreamSessionIdentifier): void {
+    const sessionInfo = this.pendingSessions.get(sessionId);
+    if (sessionInfo) {
+      this.pendingSessions.delete(sessionId);
+      clearTimeout(sessionInfo.expiry);
+      sessionInfo.returnAudioSplitter.close();
+    }
   }
 
   // called when iOS device asks stream to start/stop/reconfigure
@@ -204,6 +268,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         return;
       }
       this.pendingSessions.delete(sessionId);
+      clearTimeout(sessionInfo.expiry);
 
       const { pt: payloadType, mtu } = request.video;
       const { address, videoPort, videoSSRC, videoCryptoSuite } = sessionInfo;
@@ -267,7 +332,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         ...encoding,
         '-an', '-sn', '-dn',
         '-payload_type', String(payloadType), '-ssrc', String(videoSSRC),
-        ...this.rtpOutput(address, videoPort, videoCryptoSuite, sessionInfo.videoSRTP, packetSize),
+        ...this.rtpOutput(address, videoPort, videoPort, videoCryptoSuite, sessionInfo.videoSRTP, packetSize),
       ];
 
       this.debug('FFMPEG command: ' + this.videoProcessor + ' ' + args.join(' '));
@@ -322,7 +387,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     case this.hap.StreamRequestTypes.STOP: {
       const session = this.ongoingSessions.get(sessionId);
       this.ongoingSessions.delete(sessionId);
-      this.pendingSessions.delete(sessionId);
+      this.discardPending(sessionId);
       if (session) {
         this.stopAudio(session);
         try {
@@ -339,27 +404,29 @@ export class StreamingDelegate implements CameraStreamingDelegate {
   }
 
   /**
-   * Streams the current SIP call's audio (silence when there's none) to HomeKit.
-   * Audio is best-effort: if it fails, the video keeps going without it.
+   * Streams the current SIP call's audio (silence when there's none) to HomeKit,
+   * and HomeKit's Talk audio to the call. Audio is best-effort: if it fails, the
+   * video keeps going without it.
    */
   private startAudio(sessionInfo: SessionInfo, audio: AudioInfo): AudioStream | undefined {
     if (audio.codec !== this.hap.AudioStreamingCodecType.AAC_ELD) {
       this.log.warn('[%s] Unsupported audio codec %s requested; streaming without audio', this.name, audio.codec);
+      sessionInfo.returnAudioSplitter.close();
       return undefined;
     }
-    const { address, audioPort, audioSSRC, audioCryptoSuite, audioSRTP } = sessionInfo;
+    const { address, audioPort, audioRtcpPort, audioSSRC, audioCryptoSuite, audioSRTP } = sessionInfo;
     const bitrate = audio.max_bit_rate || 24;
     this.log.debug('[%s] Starting audio stream (%s, %d kHz, %d kbps)', this.name, audio.codec, audio.sample_rate, bitrate);
 
     const args = [
       '-hide_banner',
-      ...CALL_AUDIO_INPUT, '-i', 'pipe:0',
+      ...CALL_AUDIO_FORMAT, '-i', 'pipe:0',
       '-map', '0:a:0',
       '-c:a', 'libfdk_aac', '-profile:a', 'aac_eld', '-flags', '+global_header',
       '-ar', String(audio.sample_rate * 1000), '-ac', String(audio.channel || 1), '-b:a', `${bitrate}k`,
       '-vn', '-sn', '-dn',
       '-payload_type', String(audio.pt), '-ssrc', String(audioSSRC),
-      ...this.rtpOutput(address, audioPort, audioCryptoSuite, audioSRTP, AUDIO_PACKET_SIZE),
+      ...this.rtpOutput(address, audioPort, audioRtcpPort, audioCryptoSuite, audioSRTP, AUDIO_PACKET_SIZE),
     ];
     this.debug('FFMPEG audio command: ' + this.videoProcessor + ' ' + args.join(' '));
 
@@ -376,7 +443,35 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       this.log.error('[%s] Failed to start audio stream: %s', this.name, error.message);
       stream?.feed.stop();
     });
-    stream = { ffmpeg, feed: new CallAudioFeed(this.sip, childOf(ffmpeg).stdin!) };
+
+    const samples = new SampleAligner();
+    const returnAudio = new ReturnAudioTranscoder({
+      ffmpegPath: this.videoProcessor,
+      prepareStreamRequest: sessionInfo.prepareRequest,
+      startStreamRequest: { audio },
+      returnAudioSplitter: sessionInfo.returnAudioSplitter,
+      // HomeKit's RTCP about the audio we send goes to that ffmpeg.
+      incomingAudioOptions: { ssrc: audioSSRC, rtcpPort: audioRtcpPort },
+      // Decode to what the SIP call takes. Flush every packet, or a pipe only
+      // gets written once ffmpeg's 32KB buffer (2s of audio) fills up.
+      outputArgs: [...CALL_AUDIO_FORMAT, '-flush_packets', '1', 'pipe:1'],
+      stdoutCallback: (data: Buffer) => {
+        const pcm = samples.push(data);
+        if (pcm.length) {
+          this.sip.call?.sendAudio(pcm);
+        }
+      },
+      logger: this.ffmpegLogger,
+      logLabel: 'RETURN AUDIO',
+    });
+    onSpawnError(returnAudio.ffmpegProcess, error => {
+      this.log.error('[%s] Failed to start return audio: %s', this.name, error.message);
+    });
+    returnAudio.start().catch((error: Error) => {
+      this.log.error('[%s] Failed to start return audio: %s', this.name, error.message);
+    });
+
+    stream = { ffmpeg, feed: new CallAudioFeed(this.sip, childOf(ffmpeg).stdin!), returnAudio };
     return stream;
   }
 
@@ -389,20 +484,28 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     audio.feed.stop();
     try {
       audio.ffmpeg.stop();
+      audio.returnAudio.stop();
     } catch (error) {
       this.log.error('[%s] Error terminating the audio process: %s', this.name, error);
     }
   }
 
   /** ffmpeg output args to send RTP (or SRTP, depending on the suite) to HomeKit. */
-  private rtpOutput(address: string, port: number, cryptoSuite: SRTPCryptoSuites, srtp: Buffer, packetSize: number): string[] {
+  private rtpOutput(
+    address: string,
+    port: number,
+    localRtcpPort: number,
+    cryptoSuite: SRTPCryptoSuites,
+    srtp: Buffer,
+    packetSize: number,
+  ): string[] {
     const args = ['-f', 'rtp'];
     let target = 'rtp';
     if (cryptoSuite === this.hap.SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80) {
       args.push('-srtp_out_suite', 'AES_CM_128_HMAC_SHA1_80', '-srtp_out_params', srtp.toString('base64'));
       target = 'srtp';
     }
-    args.push(`${target}://${address}:${port}?rtcpport=${port}&localrtcpport=${port}&pkt_size=${packetSize}`);
+    args.push(`${target}://${address}:${port}?rtcpport=${port}&localrtcpport=${localRtcpPort}&pkt_size=${packetSize}`);
     return args;
   }
 

@@ -5,8 +5,8 @@ import type { SipClient } from './sipClient.js';
 const SAMPLE_RATE = 8000;
 const BYTES_PER_SAMPLE = 2;
 
-/** ffmpeg input args for the feed: what the SIP library decodes G.711 to. */
-export const CALL_AUDIO_INPUT = ['-f', 's16le', '-ar', String(SAMPLE_RATE), '-ac', '1'];
+/** ffmpeg format args for call audio: what the SIP library decodes G.711 to and encodes from. */
+export const CALL_AUDIO_FORMAT = ['-f', 's16le', '-ar', String(SAMPLE_RATE), '-ac', '1'];
 
 const TICK_MS = 20;
 /** Fill in silence once the call audio is this far behind real time, e.g. when there's no call. */
