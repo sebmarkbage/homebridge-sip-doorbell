@@ -5,6 +5,8 @@
 // Portions copyright (c) Vexyl AI (https://vexyl.ai) and contributors
 //
 // Released under the MIT License. See LICENSE in this directory.
+//
+// Modified for homebridge-sip-doorbell; see its git history for the changes.
 
 // ============================================================================
 // @vexyl.ai/sip — Dialog Class
@@ -21,6 +23,33 @@ var sip = require('./sip');
 var sdp = require('./sdp');
 var rtp = require('./rtp');
 var dtmf = require('./dtmf');
+
+// Adds a transport parameter to a SIP URI (string or parsed) unless it has one, or the
+// transport is UDP, the default.
+function withTransport(uri, transport) {
+  if (!transport || transport === 'UDP') return uri;
+  var parsed = typeof uri === 'string' ? sip.parseUri(uri) : uri;
+  if (!parsed || (parsed.params && parsed.params.transport)) return uri;
+  parsed = Object.assign({}, parsed, { params: Object.assign({}, parsed.params, { transport: transport.toLowerCase() }) });
+  return typeof uri === 'string' ? sip.stringifyUri(parsed) : parsed;
+}
+
+// The caller's public address, if it's behind NAT: where the request came from when that
+// isn't where its Contact says. Only meaningful when the request came straight from the
+// caller (a single Via; otherwise the top Via is a proxy's), and over UDP (a TCP source
+// port is ephemeral, not somewhere to send to).
+function detectNat(request, remoteTarget) {
+  var vias = request.headers.via;
+  if (!remoteTarget || !vias || vias.length !== 1) return null;
+  var via0 = vias[0];
+  if ((via0.protocol || 'UDP').toUpperCase() !== 'UDP') return null;
+  var received = via0.params && via0.params.received;
+  if (!received) return null;
+  var contactParsed = sip.parseUri(remoteTarget);
+  if (!contactParsed || contactParsed.host === received) return null;
+  var rport = via0.params.rport;
+  return { host: received, port: (rport && +rport) || contactParsed.port || 5060 };
+}
 
 // ============================================================================
 // T-18: EventEmitter-based Dialog
@@ -85,6 +114,8 @@ function Dialog(options) {
   this._byeTransaction = null;
   // NAT traversal — detected public address for in-dialog request routing
   this._natAddress = null;
+  // Transport ('UDP', 'TCP', ...) the dialog was established over, for in-dialog requests
+  this._transport = null;
 
   // T-29: Cleanup tracking
   this._cleanedUp = false;
@@ -240,32 +271,27 @@ Dialog.prototype.accept = function(options) {
       rs.headers['content-type'] = 'application/sdp';
       rs.content = sdpBody;
 
-      // Fix Contact header: use our own address, not the caller's
+      // In-dialog requests go over the transport the INVITE arrived on (its top Via is the previous hop).
+      var inviteVia = self.request.headers.via && self.request.headers.via[0];
+      self._transport = (inviteVia && inviteVia.protocol || 'UDP').toUpperCase();
+
+      // Fix Contact header: use our own address, not the caller's. Without a transport parameter
+      // the caller would send its requests (ACK, BYE) to it over UDP.
       var sipPort = self._sipOptions.port || 5060;
-      var contactUri = 'sip:' + self.localTag + '@' + publicAddress + ':' + sipPort;
+      var contactUri = withTransport('sip:' + self.localTag + '@' + publicAddress + ':' + sipPort, self._transport);
       rs.headers.contact = [{uri: contactUri}];
 
-      // RFC 3261 §12.1.1 — construct route set from Record-Route (reversed for UAS)
+      // RFC 3261 §12.1.1 — construct route set from Record-Route. The UAS keeps it in order;
+      // only the UAC reverses it.
       if (self.request.headers['record-route']) {
-        self._routeSet = self.request.headers['record-route'].slice().reverse();
+        self._routeSet = self.request.headers['record-route'].slice();
       }
       // RFC 3261 §12.1.1 — remote target from Contact header
       if (self.request.headers.contact && self.request.headers.contact.length > 0) {
         self._remoteTarget = self.request.headers.contact[0].uri;
       }
 
-      // NAT detection: compare Contact host with Via received parameter
-      if (self._remoteTarget && self.request.headers.via && self.request.headers.via.length > 0) {
-        var via0 = self.request.headers.via[0];
-        var received = via0.params && via0.params.received;
-        var rport = via0.params && via0.params.rport;
-        if (received) {
-          var contactParsed = sip.parseUri(self._remoteTarget);
-          if (contactParsed && contactParsed.host !== received) {
-            self._natAddress = { host: received, port: (rport && +rport) || contactParsed.port || 5060 };
-          }
-        }
-      }
+      self._natAddress = detectNat(self.request, self._remoteTarget);
 
       self._sipSend(rs);
       self.state = 'active';
@@ -517,6 +543,18 @@ Dialog.prototype._buildRequest = function(method) {
     rq.headers.route = this._routeSet.slice();
   }
 
+  // The next hop is the first route, or the Request-URI. A URI without a transport parameter
+  // resolves to UDP, so name the dialog's transport, or a request on a TCP-only stack fails
+  // to send (and its caller sees a 503).
+  if (this._transport && this._transport !== 'UDP') {
+    if (rq.headers.route && rq.headers.route.length > 0) {
+      var firstRoute = rq.headers.route[0];
+      rq.headers.route[0] = Object.assign({}, firstRoute, { uri: withTransport(firstRoute.uri, this._transport) });
+    } else {
+      rq.uri = withTransport(rq.uri, this._transport);
+    }
+  }
+
   // RFC 3261 §12.2.1.1 — Contact for dialog-modifying requests
   if (method === 'INVITE' || method === 'UPDATE' || method === 'REFER') {
     var localAddr = (this._sipOptions && this._sipOptions.publicAddress) || '127.0.0.1';
@@ -597,19 +635,7 @@ Dialog.prototype._onReInvite = function(request) {
     this._remoteTarget = request.headers.contact[0].uri;
 
     // Re-evaluate NAT detection with updated Contact
-    if (request.headers.via && request.headers.via.length > 0) {
-      var via0 = request.headers.via[0];
-      var received = via0.params && via0.params.received;
-      var rport = via0.params && via0.params.rport;
-      if (received) {
-        var contactParsed = sip.parseUri(this._remoteTarget);
-        if (contactParsed && contactParsed.host !== received) {
-          this._natAddress = { host: received, port: (rport && +rport) || contactParsed.port || 5060 };
-        } else {
-          this._natAddress = null; // NAT no longer detected
-        }
-      }
-    }
+    this._natAddress = detectNat(request, this._remoteTarget);
   }
 
   this.emit('reinvite', request);

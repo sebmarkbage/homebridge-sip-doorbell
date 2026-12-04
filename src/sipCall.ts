@@ -5,7 +5,6 @@ import type { Dialog } from '#sip/stack';
 import type { Logging } from 'homebridge';
 
 import { CallAudioSender } from './callAudioSender.js';
-import { fixInboundDialogRoute } from './dialogRouting.js';
 import { sendDtmf } from './dtmf.js';
 
 /**
@@ -22,8 +21,6 @@ export type SipCallState = 'ringing' | 'answering' | 'active' | 'ended';
 export interface SipCallOptions {
   /** RTP payload type of the audio codec: 0 = PCMU, 8 = PCMA. */
   payloadType: number;
-  /** The SIP transport, which in-dialog requests (BYE, INFO) must use. */
-  transport: 'udp' | 'tcp';
   /** DTMF digits to send right after picking up. */
   answerDtmf?: string;
   /** DTMF digits to send before hanging up an active call. */
@@ -196,7 +193,6 @@ export class SipCall extends EventEmitter<SipCallEvents> {
     this.setState('answering');
     try {
       await this.dialog.accept({ payloadType: this.options.payloadType });
-      fixInboundDialogRoute(this.dialog, this.options.transport);
     } catch (err) {
       // The caller may have hung up in the meantime.
       if (this.state === 'answering') {

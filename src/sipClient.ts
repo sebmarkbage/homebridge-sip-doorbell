@@ -72,23 +72,6 @@ interface Registration {
   refresh: NodeJS.Timeout;
 }
 
-/**
- * The library builds the Contact of its 200 OK to INVITE without a transport
- * parameter, which tells the server to send the ACK and BYE over UDP. Tag
- * every outgoing Contact as TCP.
- */
-function addTcpTransport(m: SipMessage): void {
-  const contacts = m.headers.contact;
-  if (!Array.isArray(contacts)) {
-    return;
-  }
-  for (const c of contacts) {
-    if (!/;transport=/i.test(c.uri)) {
-      c.uri += ';transport=tcp';
-    }
-  }
-}
-
 /** Lets the OS pick a free TCP port. */
 async function freeTcpPort(): Promise<number> {
   const server = createServer();
@@ -166,7 +149,6 @@ export class SipClient extends EventEmitter<SipClientEvents> {
     this.callOptions = {
       // 0 = PCMU (G.711 µ-law), 8 = PCMA (A-law).
       payloadType: config.sipAudioCodec === 'PCMA' ? 8 : 0,
-      transport: this.transport,
       answerDtmf: config.answerDTMF?.trim() || undefined,
       hangupDtmf: config.hangupDTMF?.trim() || undefined,
     };
@@ -273,9 +255,6 @@ export class SipClient extends EventEmitter<SipClientEvents> {
             m.headers['user-agent'] = USER_AGENT;
           } else {
             m.headers.server = USER_AGENT;
-          }
-          if (this.transport === 'tcp') {
-            addTcpTransport(m);
           }
           const to = target as { protocol?: string; address?: string; port?: number } | undefined;
           this.log.debug('[%s] SIP >> %s %s:%s\n%s', this.name, to?.protocol, to?.address, to?.port, stringify(m));
