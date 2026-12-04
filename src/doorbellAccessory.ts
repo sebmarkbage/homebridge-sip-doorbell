@@ -70,7 +70,12 @@ export class DoorbellCameraAccessory {
             [320, 180, 30],
           ],
         },
-        // Audio is omitted for now; HAP-NodeJS will fake an appropriate audio codec.
+        // The SIP call's audio. AAC-ELD is what iOS reliably accepts from ffmpeg's RTP muxer;
+        // the call is only 8kHz G.711, so 16kHz is plenty.
+        audio: {
+          twoWayAudio: false,
+          codecs: [{ type: hap.AudioStreamingCodecType.AAC_ELD, samplerate: hap.AudioStreamingSamplerate.KHZ_16 }],
+        },
       },
     });
     delegate.controller = this.controller;

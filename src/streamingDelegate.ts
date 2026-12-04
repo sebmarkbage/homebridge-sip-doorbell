@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 
 import { defaultFfmpegPath, FfmpegProcess } from '@homebridge/camera-utils';
 import type {
+  AudioInfo,
   CameraController,
   CameraStreamingDelegate,
   HAP,
@@ -17,6 +18,7 @@ import type {
   StreamSessionIdentifier,
 } from 'homebridge';
 
+import { CALL_AUDIO_INPUT, CallAudioFeed } from './callAudio.js';
 import type { DoorbellConfig } from './config.js';
 import type { SipClient } from './sipClient.js';
 
@@ -27,7 +29,31 @@ type SessionInfo = {
   videoCryptoSuite: SRTPCryptoSuites; // should be saved if multiple suites are supported
   videoSRTP: Buffer; // key and salt concatenated
   videoSSRC: number; // rtp synchronisation source
+
+  audioPort: number;
+  audioCryptoSuite: SRTPCryptoSuites;
+  audioSRTP: Buffer;
+  audioSSRC: number;
 };
+
+type AudioStream = {
+  ffmpeg: FfmpegProcess;
+  feed: CallAudioFeed;
+};
+
+type OngoingSession = {
+  video?: FfmpegProcess;
+  /** Unset if the audio couldn't be started. */
+  audio?: AudioStream;
+};
+
+/** Small enough for any network path; audio packets are tiny anyway. */
+const AUDIO_PACKET_SIZE = 188;
+
+/** FfmpegProcess doesn't expose its child process. */
+function childOf(ffmpeg: FfmpegProcess): ChildProcess {
+  return (ffmpeg as unknown as { ff: ChildProcess }).ff;
+}
 
 /**
  * FfmpegProcess doesn't listen for the child's 'error' event, so a failure to spawn
@@ -35,7 +61,7 @@ type SessionInfo = {
  * down Homebridge. Spawn errors are emitted asynchronously, so attaching here is in time.
  */
 function onSpawnError(ffmpeg: FfmpegProcess, handler: (error: Error) => void): void {
-  (ffmpeg as unknown as { ff: ChildProcess }).ff.on('error', handler);
+  childOf(ffmpeg).on('error', handler);
 }
 
 /**
@@ -60,9 +86,11 @@ export interface StreamingDelegateOptions {
 }
 
 /**
- * Streams video to HomeKit using ffmpeg.
+ * Streams video and audio to HomeKit using ffmpeg.
  *
- * Streams `cameraURL` if configured, otherwise a black screen.
+ * Video is `cameraURL` if configured, otherwise a black screen. Audio is the
+ * current SIP call, otherwise silence. They're separate ffmpeg processes so that
+ * a slow or stalled camera can't hold back (and add latency to) the call audio.
  */
 export class StreamingDelegate implements CameraStreamingDelegate {
   controller?: CameraController;
@@ -71,14 +99,14 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
   // keep track of sessions
   private readonly pendingSessions: Map<StreamSessionIdentifier, SessionInfo> = new Map();
-  private readonly ongoingSessions: Map<StreamSessionIdentifier, FfmpegProcess> = new Map();
+  private readonly ongoingSessions: Map<StreamSessionIdentifier, OngoingSession> = new Map();
 
   constructor(
     private readonly hap: HAP,
     private readonly log: Logging,
     private readonly name: string,
     private readonly config: DoorbellConfig,
-    // Not used yet. Will answer the current call when Talk is pressed and hang it up when the stream ends.
+    // Source of the stream's audio. TODO: Answer the current call when Talk is pressed and hang it up when the stream ends.
     private readonly sip: SipClient,
     private readonly options: StreamingDelegateOptions,
   ) {
@@ -130,8 +158,9 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
   // called when iOS requests rtp setup
   prepareStream(request: PrepareStreamRequest, callback: PrepareStreamCallback): void {
-    const video = request.video;
+    const { video, audio } = request;
     const videoSSRC = this.hap.CameraController.generateSynchronisationSource();
+    const audioSSRC = this.hap.CameraController.generateSynchronisationSource();
 
     this.pendingSessions.set(request.sessionID, {
       address: request.targetAddress,
@@ -139,6 +168,10 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       videoCryptoSuite: video.srtpCryptoSuite,
       videoSRTP: Buffer.concat([video.srtp_key, video.srtp_salt]),
       videoSSRC,
+      audioPort: audio.port,
+      audioCryptoSuite: audio.srtpCryptoSuite,
+      audioSRTP: Buffer.concat([audio.srtp_key, audio.srtp_salt]),
+      audioSSRC,
     });
 
     // `address` is omitted so HAP-NodeJS fills in the local address of the HAP connection.
@@ -149,7 +182,12 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         srtp_key: video.srtp_key,
         srtp_salt: video.srtp_salt,
       },
-      // audio is omitted as we do not support audio yet
+      audio: {
+        port: audio.port,
+        ssrc: audioSSRC,
+        srtp_key: audio.srtp_key,
+        srtp_salt: audio.srtp_salt,
+      },
     };
     callback(undefined, response);
   }
@@ -229,18 +267,13 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         ...encoding,
         '-an', '-sn', '-dn',
         '-payload_type', String(payloadType), '-ssrc', String(videoSSRC),
-        '-f', 'rtp',
+        ...this.rtpOutput(address, videoPort, videoCryptoSuite, sessionInfo.videoSRTP, packetSize),
       ];
-      let target = 'rtp';
-      if (videoCryptoSuite === this.hap.SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80) {
-        args.push('-srtp_out_suite', 'AES_CM_128_HMAC_SHA1_80', '-srtp_out_params', sessionInfo.videoSRTP.toString('base64'));
-        target = 'srtp';
-      }
-      args.push(`${target}://${address}:${videoPort}?rtcpport=${videoPort}&localrtcpport=${videoPort}&pkt_size=${packetSize}`);
 
       this.debug('FFMPEG command: ' + this.videoProcessor + ' ' + args.join(' '));
 
       let started = false;
+      const session: OngoingSession = { audio: this.startAudio(sessionInfo, request.audio) };
       const ffmpeg = new FfmpegProcess({
         ffmpegPath: this.videoProcessor,
         ffmpegArgs: args,
@@ -252,7 +285,8 @@ export class StreamingDelegate implements CameraStreamingDelegate {
           callback(); // do not forget to execute callback once set up
         },
         exitCallback: (code, signal) => {
-          if (this.ongoingSessions.get(sessionId) === ffmpeg) {
+          this.stopAudio(session);
+          if (this.ongoingSessions.get(sessionId) === session) {
             this.ongoingSessions.delete(sessionId);
           }
           if (code && code !== 255) {
@@ -267,6 +301,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         },
       });
       onSpawnError(ffmpeg, error => {
+        this.stopAudio(session);
         this.ongoingSessions.delete(sessionId);
         this.log.error('[%s] Failed to start video stream: %s', this.name, error.message);
         if (!started) {
@@ -274,7 +309,8 @@ export class StreamingDelegate implements CameraStreamingDelegate {
           callback(new Error('ffmpeg process creation failed'));
         }
       });
-      this.ongoingSessions.set(sessionId, ffmpeg);
+      session.video = ffmpeg;
+      this.ongoingSessions.set(sessionId, session);
       break;
     }
     case this.hap.StreamRequestTypes.RECONFIGURE: {
@@ -284,19 +320,90 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       break;
     }
     case this.hap.StreamRequestTypes.STOP: {
-      const ffmpeg = this.ongoingSessions.get(sessionId);
+      const session = this.ongoingSessions.get(sessionId);
       this.ongoingSessions.delete(sessionId);
       this.pendingSessions.delete(sessionId);
-      try {
-        ffmpeg?.stop();
-      } catch (error) {
-        this.log.error('[%s] Error terminating the video process: %s', this.name, error);
+      if (session) {
+        this.stopAudio(session);
+        try {
+          session.video?.stop();
+        } catch (error) {
+          this.log.error('[%s] Error terminating the video process: %s', this.name, error);
+        }
       }
       this.log.info('[%s] Stopped streaming session', this.name);
       callback();
       break;
     }
     }
+  }
+
+  /**
+   * Streams the current SIP call's audio (silence when there's none) to HomeKit.
+   * Audio is best-effort: if it fails, the video keeps going without it.
+   */
+  private startAudio(sessionInfo: SessionInfo, audio: AudioInfo): AudioStream | undefined {
+    if (audio.codec !== this.hap.AudioStreamingCodecType.AAC_ELD) {
+      this.log.warn('[%s] Unsupported audio codec %s requested; streaming without audio', this.name, audio.codec);
+      return undefined;
+    }
+    const { address, audioPort, audioSSRC, audioCryptoSuite, audioSRTP } = sessionInfo;
+    const bitrate = audio.max_bit_rate || 24;
+    this.log.debug('[%s] Starting audio stream (%s, %d kHz, %d kbps)', this.name, audio.codec, audio.sample_rate, bitrate);
+
+    const args = [
+      '-hide_banner',
+      ...CALL_AUDIO_INPUT, '-i', 'pipe:0',
+      '-map', '0:a:0',
+      '-c:a', 'libfdk_aac', '-profile:a', 'aac_eld', '-flags', '+global_header',
+      '-ar', String(audio.sample_rate * 1000), '-ac', String(audio.channel || 1), '-b:a', `${bitrate}k`,
+      '-vn', '-sn', '-dn',
+      '-payload_type', String(audio.pt), '-ssrc', String(audioSSRC),
+      ...this.rtpOutput(address, audioPort, audioCryptoSuite, audioSRTP, AUDIO_PACKET_SIZE),
+    ];
+    this.debug('FFMPEG audio command: ' + this.videoProcessor + ' ' + args.join(' '));
+
+    let stream: AudioStream | undefined = undefined;
+    const ffmpeg = new FfmpegProcess({
+      ffmpegPath: this.videoProcessor,
+      ffmpegArgs: args,
+      logger: this.ffmpegLogger,
+      logLabel: 'AUDIO',
+      // FfmpegProcess already logs a failed exit.
+      exitCallback: () => stream?.feed.stop(),
+    });
+    onSpawnError(ffmpeg, error => {
+      this.log.error('[%s] Failed to start audio stream: %s', this.name, error.message);
+      stream?.feed.stop();
+    });
+    stream = { ffmpeg, feed: new CallAudioFeed(this.sip, childOf(ffmpeg).stdin!) };
+    return stream;
+  }
+
+  private stopAudio(session: OngoingSession): void {
+    const { audio } = session;
+    if (!audio) {
+      return;
+    }
+    session.audio = undefined;
+    audio.feed.stop();
+    try {
+      audio.ffmpeg.stop();
+    } catch (error) {
+      this.log.error('[%s] Error terminating the audio process: %s', this.name, error);
+    }
+  }
+
+  /** ffmpeg output args to send RTP (or SRTP, depending on the suite) to HomeKit. */
+  private rtpOutput(address: string, port: number, cryptoSuite: SRTPCryptoSuites, srtp: Buffer, packetSize: number): string[] {
+    const args = ['-f', 'rtp'];
+    let target = 'rtp';
+    if (cryptoSuite === this.hap.SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80) {
+      args.push('-srtp_out_suite', 'AES_CM_128_HMAC_SHA1_80', '-srtp_out_params', srtp.toString('base64'));
+      target = 'srtp';
+    }
+    args.push(`${target}://${address}:${port}?rtcpport=${port}&localrtcpport=${port}&pkt_size=${packetSize}`);
+    return args;
   }
 
   // ffmpeg's stderr output goes to `info`, so only surface it in debug mode.

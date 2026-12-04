@@ -25,6 +25,8 @@ export interface SipCallOptions {
 interface SipCallEvents {
   state: [state: SipCallState];
   ended: [reason: string];
+  /** Audio from the caller as 8kHz mono 16-bit little-endian PCM, once active. */
+  audio: [pcm: Buffer];
 }
 
 /**
@@ -58,6 +60,13 @@ export class SipCall extends EventEmitter<SipCallEvents> {
       this.endReason = reason;
       this.setState('ended');
       this.emit('ended', reason);
+    });
+    dialog.on('audio', (_payload, header) => {
+      // The library also emits packets it can't decode (telephone-events,
+      // comfort noise) with their raw payload; only G.711 gets `pcm`.
+      if (header.pcm) {
+        this.emit('audio', header.pcm);
+      }
     });
     dialog.on('error', err => {
       this.log.error('[%s] SIP call error:', this.name, err);

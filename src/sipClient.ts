@@ -121,6 +121,8 @@ function errorMessage(err: unknown): string {
 interface SipClientEvents {
   /** A new incoming call that's ringing. */
   call: [call: SipCall];
+  /** Audio from the current call. See SipCall's `audio` event. */
+  audio: [pcm: Buffer];
 }
 
 /**
@@ -391,6 +393,7 @@ export class SipClient extends EventEmitter<SipClientEvents> {
         this.call = undefined;
       }
     });
+    call.on('audio', pcm => this.emit('audio', pcm));
 
     try {
       await call.ring();
