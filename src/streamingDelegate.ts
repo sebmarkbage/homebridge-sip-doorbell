@@ -85,7 +85,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
     const ffmpeg = new FfmpegProcess({
       ffmpegPath: this.videoProcessor,
-      ffmpegArgs: [...input, '-frames:v', '1', '-f', 'mjpeg', '-'],
+      ffmpegArgs: ['-hide_banner', ...input, '-frames:v', '1', '-f', 'mjpeg', '-'],
       logger: this.ffmpegLogger,
       logLabel: 'SNAPSHOT',
       stdoutCallback: (data: Buffer) => snapshotBuffers.push(data),
@@ -156,6 +156,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`, '-map', '0:v:0'];
 
       const args = [
+        '-hide_banner',
         ...input,
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', String(fps),
         '-an', '-sn', '-dn',
