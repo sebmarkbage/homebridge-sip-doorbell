@@ -43,7 +43,7 @@ export interface StreamingDelegateOptions {
 /**
  * Streams video to HomeKit using ffmpeg.
  *
- * For now this streams an ffmpeg test pattern. The SIP side will replace the input source.
+ * For now this streams a black screen. The SIP side will replace the input source.
  */
 export class StreamingDelegate implements CameraStreamingDelegate {
   controller?: CameraController;
@@ -75,7 +75,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
     const ffmpeg = new FfmpegProcess({
       ffmpegPath: this.videoProcessor,
-      ffmpegArgs: ['-f', 'lavfi', '-i', `testsrc=s=${request.width}x${request.height}`, '-frames:v', '1', '-f', 'mjpeg', '-'],
+      ffmpegArgs: ['-f', 'lavfi', '-i', `color=c=black:s=${request.width}x${request.height}`, '-frames:v', '1', '-f', 'mjpeg', '-'],
       logger: this.ffmpegLogger,
       logLabel: 'SNAPSHOT',
       stdoutCallback: (data: Buffer) => snapshotBuffers.push(data),
@@ -141,7 +141,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       this.log.info('[%s] Starting video stream (%dx%d, %d fps, %d kbps, %d mtu)', this.name, width, height, fps, maxBitrate, mtu);
 
       const args = [
-        '-f', 'lavfi', '-i', `testsrc=size=${width}x${height}:rate=${fps}`,
+        '-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`,
         '-map', '0:0',
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', String(fps),
         '-an', '-sn', '-dn',
