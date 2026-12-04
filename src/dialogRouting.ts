@@ -1,5 +1,5 @@
-import { parseUri, stringifyUri } from '@vexyl.ai/sip';
-import type { Dialog } from '@vexyl.ai/sip/stack';
+import { parseUri, stringifyUri } from '#sip';
+import type { Dialog } from '#sip/stack';
 
 /** Where the library sends in-dialog requests (BYE, INFO), set up by `accept()`. */
 interface DialogRoute {

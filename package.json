@@ -23,8 +23,16 @@
     "sip"
   ],
   "main": "dist/index.js",
+  "imports": {
+    "#sip": {
+      "types": "./vendor/sip/index.d.ts",
+      "default": "./vendor/sip/sip.js"
+    },
+    "#sip/*": "./vendor/sip/*.js"
+  },
   "files": [
     "dist",
+    "vendor",
     "config.schema.json",
     "LICENSE",
     "README.md"
@@ -42,8 +50,7 @@
     "watch": "npm run build && npm run dev:config && nodemon"
   },
   "dependencies": {
-    "@homebridge/camera-utils": "^3.0.0",
-    "@vexyl.ai/sip": "^1.0.4"
+    "@homebridge/camera-utils": "^3.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

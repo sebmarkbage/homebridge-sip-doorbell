@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import type { SipRequest, SipResponse } from '@vexyl.ai/sip';
-import { buildRfc2833, buildSipInfoDtmf } from '@vexyl.ai/sip/dtmf';
-import type { Dialog } from '@vexyl.ai/sip/stack';
+import type { SipRequest, SipResponse } from '#sip';
+import { buildRfc2833, buildSipInfoDtmf } from '#sip/dtmf';
+import type { Dialog } from '#sip/stack';
 
 /**
  * - `rfc4733`: RTP telephone-event packets (RFC 4733, formerly RFC 2833).

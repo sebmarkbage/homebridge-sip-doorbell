@@ -15,9 +15,9 @@ import {
   type SipRemoteInfo,
   type SipRequest,
   type SipResponse,
-} from '@vexyl.ai/sip';
-import digest from '@vexyl.ai/sip/digest';
-import { SipStack, type Dialog } from '@vexyl.ai/sip/stack';
+} from '#sip';
+import digest from '#sip/digest';
+import { SipStack, type Dialog } from '#sip/stack';
 import type { Logging } from 'homebridge';
 
 import type { DoorbellConfig } from './config.js';

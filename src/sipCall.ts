@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import type { Dialog } from '@vexyl.ai/sip/stack';
+import type { Dialog } from '#sip/stack';
 import type { Logging } from 'homebridge';
 
 import { CallAudioSender } from './callAudioSender.js';

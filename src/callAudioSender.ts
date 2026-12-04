@@ -1,5 +1,5 @@
-import { codecs } from '@vexyl.ai/sip/rtp';
-import type { Dialog } from '@vexyl.ai/sip/stack';
+import { codecs } from '#sip/rtp';
+import type { Dialog } from '#sip/stack';
 
 const SAMPLE_RATE = 8000;
 const BYTES_PER_SAMPLE = 2;
