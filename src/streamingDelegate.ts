@@ -159,7 +159,10 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       const { width, height, fps, pt: payloadType, max_bit_rate: maxBitrate, mtu } = request.video;
       const { address, videoPort, videoSSRC, videoCryptoSuite } = sessionInfo;
 
-      this.log.info('[%s] Starting video stream (%dx%d, %d fps, %d kbps, %d mtu)', this.name, width, height, fps, maxBitrate, mtu);
+      // Use the configured packet size if set, otherwise the MTU HomeKit requested for this network path.
+      const packetSize = this.config.packetSize || mtu;
+
+      this.log.info('[%s] Starting video stream (%dx%d, %d fps, %d kbps, %d packet size)', this.name, width, height, fps, maxBitrate, packetSize);
 
       const { cameraURL } = this.config;
       let vcodec = this.config.vcodec || 'libx264';
@@ -198,7 +201,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         args.push('-srtp_out_suite', 'AES_CM_128_HMAC_SHA1_80', '-srtp_out_params', sessionInfo.videoSRTP.toString('base64'));
         target = 'srtp';
       }
-      args.push(`${target}://${address}:${videoPort}?rtcpport=${videoPort}&localrtcpport=${videoPort}&pkt_size=${mtu}`);
+      args.push(`${target}://${address}:${videoPort}?rtcpport=${videoPort}&localrtcpport=${videoPort}&pkt_size=${packetSize}`);
 
       this.debug('FFMPEG command: ' + this.videoProcessor + ' ' + args.join(' '));
 

@@ -54,7 +54,7 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 | `maxBitrate` | Maximum bitrate in kbit/s (e.g. `299`). If not set, any bitrate HomeKit requests is used. |
 | `forceMax` | Override the settings HomeKit requests with the maximums above. |
 | `vcodec` | H.264 encoder for video sent to HomeKit (e.g. `libx264`, `h264_omx`, `h264_videotoolbox`, or `copy`). Use a hardware-accelerated encoder if one is available. `copy` passes the camera's H.264 video through as-is, without scaling or frame rate and bitrate limits. |
-| `packetSize` | RTP packet size, a multiple of 188 (e.g. `1316`). Try a smaller value if audio or video is choppy. |
+| `packetSize` | RTP packet size in bytes. Defaults to the MTU requested by HomeKit (usually 1378 on IPv4, 1228 on IPv6). Try a smaller value if video is choppy. |
 | `videoFilter` | Comma-delimited list of additional ffmpeg video filters. Including `none` disables the default filters. |
 | `encoderOptions` | Options passed to the video encoder (e.g. `-preset ultrafast -tune zerolatency`). |
 

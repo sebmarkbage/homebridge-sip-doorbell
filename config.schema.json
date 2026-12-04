@@ -124,10 +124,8 @@
             "packetSize": {
               "title": "Packet Size",
               "type": "number",
-              "placeholder": 1316,
-              "multipleOf": 188,
               "minimum": 188,
-              "description": "If audio or video is choppy try a smaller value."
+              "description": "RTP packet size in bytes. Defaults to the MTU requested by HomeKit. If video is choppy try a smaller value."
             },
             "videoFilter": {
               "title": "Additional Video Filters",

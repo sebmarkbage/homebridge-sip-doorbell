@@ -37,7 +37,7 @@ export interface DoorbellConfig {
   forceMax?: boolean;
   /** H.264 encoder for video sent to HomeKit, e.g. `libx264`, `h264_videotoolbox` or `copy`. */
   vcodec?: string;
-  /** RTP packet size. Multiple of 188. */
+  /** RTP packet size in bytes. Unset = the MTU HomeKit requests. */
   packetSize?: number;
   /** Comma-delimited extra ffmpeg video filters. Including `none` disables the default filters. */
   videoFilter?: string;
