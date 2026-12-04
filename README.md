@@ -64,8 +64,9 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 | --- | --- |
 | `sipServerIP` | SIP registrar IP or domain to connect to. If left blank, a port is opened locally to receive P2P SIP calls to Homebridge. |
 | `sipServerPort` | Port of the SIP registrar, or the local port to listen on for P2P calls. Default `5060`. |
-| `sipUsername` | Username for the SIP registrar, or the username that receives P2P calls. |
-| `sipPassword` | Password for the SIP registrar. |
+| `sipUsername` | Username for the SIP registrar (required when `sipServerIP` is set). For P2P calls, only calls to this username (e.g. `sip:door@<homebridge-ip>`) are accepted; if left blank, any call is accepted. |
+| `sipPassword` | Password for the SIP registrar. Not used for P2P calls. |
+| `sipAllowedIps` | Comma-separated list of IP addresses allowed to send SIP requests, e.g. the doorbell's IP, or the SIP server's when using `sipServerIP`. Others get `403 Forbidden`. If empty, any IP is allowed. |
 | `sipTransport` | `UDP` (default) or `TCP`. |
 | `sipAudioCodec` | `PCMU` (default) or `PCMA`. |
 | `answerDTMF` | DTMF digits to send to answer a call, if the doorbell expects one. The call is answered when Talk is pressed after an incoming call. |
@@ -86,6 +87,8 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 | `debug` | Log ffmpeg output. |
 
 Doorbells removed from the config are removed from HomeKit on the next restart.
+
+Only one call per doorbell is handled at a time; other callers get a busy signal. With a SIP server, Homebridge registers from a random local port and keeps the registration alive. With P2P, make sure `sipServerPort` isn't used by anything else, and that each doorbell in P2P mode has its own port.
 
 ## Development
 

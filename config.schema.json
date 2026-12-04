@@ -182,6 +182,12 @@
               "default": "PCMU",
               "description": "The audio codec to use for SIP calls."
             },
+            "sipAllowedIps": {
+              "title": "Allowed IPs",
+              "type": "string",
+              "placeholder": "192.168.1.10, 192.168.1.11",
+              "description": "Comma-separated list of IP addresses to accept SIP calls and requests from, e.g. the doorbell or the SIP server. If empty, any IP can call."
+            },
             "answerDTMF": {
               "title": "Answer DTMF",
               "type": "string",
@@ -282,6 +288,7 @@
               "expandable": true,
               "expanded": false,
               "items": [
+                "cameras[].sipAllowedIps",
                 "cameras[].sipTransport",
                 "cameras[].sipAudioCodec",
                 "cameras[].answerDTMF",

@@ -139,6 +139,7 @@ export class SipClient extends EventEmitter<SipClientEvents> {
   private readonly password?: string;
   private readonly transport: Transport;
   private readonly payloadType: number;
+  private readonly allowedIps?: string[];
 
   private session?: Session;
   private starting?: Promise<void>;
@@ -159,6 +160,8 @@ export class SipClient extends EventEmitter<SipClientEvents> {
     this.transport = config.sipTransport === 'TCP' ? 'tcp' : 'udp';
     // 0 = PCMU (G.711 µ-law), 8 = PCMA (A-law).
     this.payloadType = config.sipAudioCodec === 'PCMA' ? 8 : 0;
+    const allowedIps = String(config.sipAllowedIps ?? '').split(',').map(ip => ip.trim()).filter(ip => ip !== '');
+    this.allowedIps = allowedIps.length ? allowedIps : undefined;
   }
 
   private get aor(): string {
@@ -239,6 +242,8 @@ export class SipClient extends EventEmitter<SipClientEvents> {
       credentials: this.username && this.password
         ? { user: this.username, password: this.password }
         : undefined,
+      // Unset allows any IP.
+      allowedIps: this.allowedIps,
       logger: {
         error: err => this.log.error('[%s] SIP:', this.name, err),
         // The library hands the parsed message objects to these hooks.

@@ -53,6 +53,8 @@ export interface DoorbellConfig {
   sipUsername?: string;
   /** Password for the SIP registrar. */
   sipPassword?: string;
+  /** Comma-separated IPs to accept SIP requests from. Empty or unset = any IP. */
+  sipAllowedIps?: string;
   /** Default `UDP`. */
   sipTransport?: 'UDP' | 'TCP';
   /** Default `PCMU`. */
