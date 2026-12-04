@@ -52,7 +52,6 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 | `maxFPS` | Maximum frame rate (e.g. `30`). `0` uses the source frame rate. If not set, any frame rate HomeKit requests is used. |
 | `maxBitrate` | Maximum bitrate in kbit/s (e.g. `299`). If not set, any bitrate HomeKit requests is used. |
 | `forceMax` | Override the settings HomeKit requests with the maximums above. |
-| `preserveRatio` | Preserve the aspect ratio of the source video. |
 | `vcodec` | H.264 encoder for video sent to HomeKit (e.g. `libx264`, `h264_omx`, `h264_videotoolbox`, or `copy`). Use a hardware-accelerated encoder if one is available. |
 | `packetSize` | RTP packet size, a multiple of 188 (e.g. `1316`). Try a smaller value if audio or video is choppy. |
 | `videoFilter` | Comma-delimited list of additional ffmpeg video filters. Including `none` disables the default filters. |

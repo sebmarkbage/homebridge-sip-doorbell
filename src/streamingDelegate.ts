@@ -37,6 +37,14 @@ function onSpawnError(ffmpeg: FfmpegProcess, handler: (error: Error) => void): v
   (ffmpeg as unknown as { ff: ChildProcess }).ff.on('error', handler);
 }
 
+/**
+ * Fit the source within the requested size, preserving its aspect ratio.
+ * Dimensions are kept even since H.264 with yuv420p requires it.
+ */
+function scaleFilter(width: number, height: number): string {
+  return `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
+}
+
 export interface StreamingDelegateOptions {
   videoProcessor?: string;
   debug: boolean;
@@ -80,7 +88,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     // Prefer the still image URL, then the first frame of the camera stream, then a black frame.
     const source = this.config.cameraStillImageURL || this.config.cameraURL;
     const input = source
-      ? ['-i', source, '-map', '0:v:0', '-vf', `scale=${width}:${height}`]
+      ? ['-i', source, '-map', '0:v:0', '-vf', scaleFilter(width, height)]
       : ['-f', 'lavfi', '-i', `color=c=black:s=${width}x${height}`];
 
     const ffmpeg = new FfmpegProcess({
@@ -152,7 +160,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
       // Use the camera stream if configured (format auto-detected by ffmpeg), otherwise a black screen.
       const input = this.config.cameraURL
-        ? ['-i', this.config.cameraURL, '-map', '0:v:0', '-vf', `scale=${width}:${height}`]
+        ? ['-i', this.config.cameraURL, '-map', '0:v:0', '-vf', scaleFilter(width, height)]
         : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`, '-map', '0:v:0'];
 
       const args = [

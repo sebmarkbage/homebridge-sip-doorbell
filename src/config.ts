@@ -33,8 +33,6 @@ export interface DoorbellConfig {
   maxBitrate?: number;
   /** Override HomeKit's requested settings with the configured maximums. */
   forceMax?: boolean;
-  /** Preserve the aspect ratio of the source video. */
-  preserveRatio?: boolean;
   /** H.264 encoder for video sent to HomeKit, e.g. `libx264`, `h264_videotoolbox` or `copy`. */
   vcodec?: string;
   /** RTP packet size. Multiple of 188. */
