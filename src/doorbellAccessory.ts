@@ -13,7 +13,7 @@ import { Talkback } from './talkback.js';
  */
 export class DoorbellCameraAccessory {
   private readonly controller: DoorbellController;
-  private readonly sip: SipClient;
+  readonly sip: SipClient;
 
   constructor(
     private readonly platform: SipDoorbellPlatform,
