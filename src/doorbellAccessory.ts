@@ -46,6 +46,7 @@ export class DoorbellCameraAccessory {
           },
           resolutions: [
             [1920, 1080, 30], // width, height, framerate
+            [1600, 1200, 30],
             [1280, 960, 30],
             [1280, 720, 30],
             [1024, 768, 30],
