@@ -5,6 +5,7 @@ import type { SipDoorbellPlatform } from './platform.js';
 import { PLUGIN_NAME } from './settings.js';
 import { SipClient } from './sipClient.js';
 import { StreamingDelegate } from './streamingDelegate.js';
+import { Talkback } from './talkback.js';
 
 /**
  * A single Doorbell Camera accessory. Uses HAP's DoorbellController, which adds the
@@ -32,15 +33,16 @@ export class DoorbellCameraAccessory {
       .setCharacteristic(hap.Characteristic.SerialNumber, config.serialNumber ?? accessory.UUID);
 
     this.sip = new SipClient(log, accessory.displayName, config);
-    this.sip.on('call', call => {
+    const talkback = new Talkback(this.sip, log, accessory.displayName);
+    this.sip.on('call', () => {
       this.ring();
-      // Auto-answer the call for now. TODO: Move this to respond to the Talk button.
-      call.answer().catch(err => {
-        log.error('Failed to answer SIP call:', err);
-      });
+      // Someone may already be holding Talk, e.g. from an earlier call.
+      if (talkback.isTalking) {
+        talkback.answer();
+      }
     });
 
-    const delegate = new StreamingDelegate(hap, log, accessory.displayName, config, this.sip, {
+    const delegate = new StreamingDelegate(hap, log, accessory.displayName, config, this.sip, talkback, {
       videoProcessor: platform.config.videoProcessor,
       debug: platform.config.debug ?? false,
     });

@@ -61,7 +61,7 @@ export interface DoorbellConfig {
   sipAudioCodec?: 'PCMU' | 'PCMA';
   /** DTMF digits to send to answer a call when Talk is pressed. */
   answerDTMF?: string;
-  /** DTMF digits to send before hanging up when the Talk stream ends. */
+  /** DTMF digits to send before hanging up, 5s after Talk is released. */
   hangupDTMF?: string;
 
   // Lock

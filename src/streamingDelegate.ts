@@ -21,6 +21,7 @@ import type {
 import { CALL_AUDIO_FORMAT, CallAudioFeed } from './callAudio.js';
 import type { DoorbellConfig } from './config.js';
 import type { SipClient } from './sipClient.js';
+import type { Talkback, Talker } from './talkback.js';
 
 type SessionInfo = {
   address: string; // address of the HAP controller
@@ -53,6 +54,7 @@ type AudioStream = {
   feed: CallAudioFeed;
   /** Talk audio from HomeKit to the call. */
   returnAudio: ReturnAudioTranscoder;
+  talker: Talker;
 };
 
 type OngoingSession = {
@@ -138,8 +140,10 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     private readonly log: Logging,
     private readonly name: string,
     private readonly config: DoorbellConfig,
-    // Source of the stream's audio. TODO: Answer the current call when Talk is pressed and hang it up when the stream ends.
+    /** The call whose audio is streamed, and that Talk audio goes to. */
     private readonly sip: SipClient,
+    /** Answers and hangs up the call as Talk is pressed and released. */
+    private readonly talkback: Talkback,
     private readonly options: StreamingDelegateOptions,
   ) {
     this.videoProcessor = options.videoProcessor || defaultFfmpegPath;
@@ -445,6 +449,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     });
 
     const samples = new SampleAligner();
+    const talker = this.talkback.talker();
     const returnAudio = new ReturnAudioTranscoder({
       ffmpegPath: this.videoProcessor,
       prepareStreamRequest: sessionInfo.prepareRequest,
@@ -458,6 +463,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       stdoutCallback: (data: Buffer) => {
         const pcm = samples.push(data);
         if (pcm.length) {
+          talker.audio(pcm);
           this.sip.call?.sendAudio(pcm);
         }
       },
@@ -471,7 +477,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       this.log.error('[%s] Failed to start return audio: %s', this.name, error.message);
     });
 
-    stream = { ffmpeg, feed: new CallAudioFeed(this.sip, childOf(ffmpeg).stdin!), returnAudio };
+    stream = { ffmpeg, feed: new CallAudioFeed(this.sip, childOf(ffmpeg).stdin!), returnAudio, talker };
     return stream;
   }
 
@@ -482,6 +488,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     }
     session.audio = undefined;
     audio.feed.stop();
+    audio.talker.end();
     try {
       audio.ffmpeg.stop();
       audio.returnAudio.stop();

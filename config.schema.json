@@ -196,7 +196,7 @@
             "hangupDTMF": {
               "title": "Hangup DTMF",
               "type": "string",
-              "description": "When the Talk stream is inactive, the SIP Doorbell will automatically hang up the call. If the doorbell expects a DTMF command to end a call, enter it here."
+              "description": "The SIP Doorbell automatically hangs up the call 5 seconds after the Talk button is released. If the doorbell expects a DTMF command to end a call, enter it here."
             },
             "lockName": {
               "title": "Lock Name",

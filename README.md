@@ -2,7 +2,7 @@
 
 A [Homebridge](https://homebridge.io) plugin that exposes SIP compatible doorbells or intercoms along with a camera feed to HomeKit as **Doorbell Camera** accessories.
 
-It connects to a SIP server and listens for calls. When a call is received, the doorbell rings on HomeKit devices such as HomePods. When the Talk button is pressed on the Camera feed, the SIP call is answered. An optional Lock accessory is registered to send a DTMF command through the SIP stream to unlock the door. When the Talk stream is no longer active, the call is hung up.
+It connects to a SIP server and listens for calls. When a call is received, the doorbell rings on HomeKit devices such as HomePods. When the Talk button is pressed on the Camera feed, the SIP call is answered. An optional Lock accessory is registered to send a DTMF command through the SIP stream to unlock the door. The call is hung up 5 seconds after Talk is released.
 
 It's inspired by the approach in [`spbroot/sipdoorbell`](https://github.com/spbroot/sipdoorbell) but as a single contained plugin using a JS SIP implementation for easy installation.
 
@@ -70,7 +70,7 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 | `sipTransport` | `UDP` (default) or `TCP`. |
 | `sipAudioCodec` | `PCMU` (default) or `PCMA`. |
 | `answerDTMF` | DTMF digits to send to answer a call, if the doorbell expects one. The call is answered when Talk is pressed after an incoming call. |
-| `hangupDTMF` | DTMF digits to send to end a call, if the doorbell expects one. The call is hung up automatically when the Talk stream stops. |
+| `hangupDTMF` | DTMF digits to send to end a call, if the doorbell expects one. The call is hung up automatically 5 seconds after Talk is released. |
 
 **Lock**
 
