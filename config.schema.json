@@ -54,6 +54,12 @@
               "type": "string",
               "description": "The URL of the camera stream. This can be an RTSP or HTTP stream."
             },
+            "cameraFormat": {
+              "title": "Camera Video Format",
+              "type": "string",
+              "placeholder": "auto",
+              "description": "The ffmpeg input format of the Camera Video URL, e.g. rtsp, mjpeg or h264. Auto-detected if not specified."
+            },
             "cameraStillImageURL": {
               "title": "Camera Still Image URL",
               "type": "string",
@@ -254,6 +260,7 @@
               "expandable": true,
               "expanded": false,
               "items": [
+                "cameras[].cameraFormat",
                 "cameras[].maxStreams",
                 "cameras[].maxWidth",
                 "cameras[].maxHeight",

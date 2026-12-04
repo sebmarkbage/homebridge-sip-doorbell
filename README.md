@@ -47,6 +47,7 @@ Each entry in `cameras` is one doorbell with the following options. Only `name` 
 
 | Option | Description |
 | --- | --- |
+| `cameraFormat` | ffmpeg input format of `cameraURL`, e.g. `rtsp`, `mjpeg` or `h264`. Auto-detected if not set. |
 | `maxStreams` | Maximum number of concurrent streams to this camera (e.g. `2`). |
 | `maxWidth` / `maxHeight` | Maximum video size sent to HomeKit (e.g. `1280` × `720`). `0` uses the source resolution. If not set, any size HomeKit requests is used. |
 | `maxFPS` | Maximum frame rate (e.g. `30`). `0` uses the source frame rate. If not set, any frame rate HomeKit requests is used. |

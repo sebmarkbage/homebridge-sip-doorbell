@@ -86,10 +86,13 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
     const { width, height } = request;
     // Prefer the still image URL, then the first frame of the camera stream, then a black frame.
-    const source = this.config.cameraStillImageURL || this.config.cameraURL;
-    const input = source
-      ? ['-i', source, '-map', '0:v:0', '-vf', scaleFilter(width, height)]
-      : ['-f', 'lavfi', '-i', `color=c=black:s=${width}x${height}`];
+    const { cameraStillImageURL, cameraURL } = this.config;
+    const scale = ['-map', '0:v:0', '-vf', scaleFilter(width, height)];
+    const input = cameraStillImageURL
+      ? ['-i', cameraStillImageURL, ...scale]
+      : cameraURL
+        ? [...this.cameraInput(cameraURL), ...scale]
+        : ['-f', 'lavfi', '-i', `color=c=black:s=${width}x${height}`];
 
     const ffmpeg = new FfmpegProcess({
       ffmpegPath: this.videoProcessor,
@@ -158,9 +161,9 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
       this.log.info('[%s] Starting video stream (%dx%d, %d fps, %d kbps, %d mtu)', this.name, width, height, fps, maxBitrate, mtu);
 
-      // Use the camera stream if configured (format auto-detected by ffmpeg), otherwise a black screen.
+      // Use the camera stream if configured (format auto-detected unless `cameraFormat` is set), otherwise a black screen.
       const input = this.config.cameraURL
-        ? ['-i', this.config.cameraURL, '-map', '0:v:0', '-vf', scaleFilter(width, height)]
+        ? [...this.cameraInput(this.config.cameraURL), '-map', '0:v:0', '-vf', scaleFilter(width, height)]
         : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`, '-map', '0:v:0'];
 
       const args = [
@@ -245,6 +248,12 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     info: (message: string) => this.debug(message),
     error: (message: string) => this.log.error('[%s] %s', this.name, message.trimEnd()),
   };
+
+  /** Input args for the camera stream, with an explicit format if configured. */
+  private cameraInput(url: string): string[] {
+    const format = this.config.cameraFormat;
+    return [...(format ? ['-f', format] : []), '-i', url];
+  }
 
   private debug(message: string) {
     if (this.options.debug) {

@@ -17,6 +17,8 @@ export interface DoorbellConfig {
   // Camera
   /** URL of the camera stream. Can be an RTSP or HTTP stream. */
   cameraURL?: string;
+  /** ffmpeg input format of `cameraURL`, passed as `-f`. Auto-detected if unset. */
+  cameraFormat?: string;
   /** URL of a still image from the camera. If not set, a still is generated from `cameraURL`. */
   cameraStillImageURL?: string;
 
