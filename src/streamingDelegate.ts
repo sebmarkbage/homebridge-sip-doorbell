@@ -1,6 +1,6 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 
-import ffmpegForHomebridge from 'ffmpeg-for-homebridge';
+import { defaultFfmpegPath, FfmpegProcess } from '@homebridge/camera-utils';
 import type {
   CameraController,
   CameraStreamingDelegate,
@@ -26,6 +26,15 @@ type SessionInfo = {
   videoSSRC: number; // rtp synchronisation source
 };
 
+/**
+ * FfmpegProcess doesn't listen for the child's 'error' event, so a failure to spawn
+ * (e.g. a bad ffmpeg path) would otherwise surface as an uncaught exception and take
+ * down Homebridge. Spawn errors are emitted asynchronously, so attaching here is in time.
+ */
+function onSpawnError(ffmpeg: FfmpegProcess, handler: (error: Error) => void): void {
+  (ffmpeg as unknown as { ff: ChildProcess }).ff.on('error', handler);
+}
+
 export interface StreamingDelegateOptions {
   videoProcessor?: string;
   debug: boolean;
@@ -43,7 +52,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
   // keep track of sessions
   private readonly pendingSessions: Map<StreamSessionIdentifier, SessionInfo> = new Map();
-  private readonly ongoingSessions: Map<StreamSessionIdentifier, ChildProcess> = new Map();
+  private readonly ongoingSessions: Map<StreamSessionIdentifier, FfmpegProcess> = new Map();
 
   constructor(
     private readonly hap: HAP,
@@ -51,13 +60,10 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     private readonly name: string,
     private readonly options: StreamingDelegateOptions,
   ) {
-    this.videoProcessor = options.videoProcessor || ffmpegForHomebridge || 'ffmpeg';
+    this.videoProcessor = options.videoProcessor || defaultFfmpegPath;
   }
 
   handleSnapshotRequest(request: SnapshotRequest, callback: SnapshotRequestCallback): void {
-    const args = ['-f', 'lavfi', '-i', `testsrc=s=${request.width}x${request.height}`, '-frames:v', '1', '-f', 'mjpeg', '-'];
-    const ffmpeg = spawn(this.videoProcessor, args, { env: process.env });
-
     const snapshotBuffers: Buffer[] = [];
     let done = false;
     const finish = (error?: Error, buffer?: Buffer) => {
@@ -67,23 +73,26 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       }
     };
 
-    ffmpeg.stdout.on('data', data => snapshotBuffers.push(data));
-    ffmpeg.stderr.on('data', data => this.debug('SNAPSHOT: ' + String(data)));
-    ffmpeg.on('error', error => {
+    const ffmpeg = new FfmpegProcess({
+      ffmpegPath: this.videoProcessor,
+      ffmpegArgs: ['-f', 'lavfi', '-i', `testsrc=s=${request.width}x${request.height}`, '-frames:v', '1', '-f', 'mjpeg', '-'],
+      logger: this.ffmpegLogger,
+      logLabel: 'SNAPSHOT',
+      stdoutCallback: (data: Buffer) => snapshotBuffers.push(data),
+      exitCallback: (code, signal) => {
+        if (signal) {
+          finish(new Error('Snapshot process was killed with signal ' + signal));
+        } else if (code === 0) {
+          this.log.debug('[%s] Captured snapshot at %dx%d', this.name, request.width, request.height);
+          finish(undefined, Buffer.concat(snapshotBuffers));
+        } else {
+          finish(new Error('Snapshot process exited with code ' + code));
+        }
+      },
+    });
+    onSpawnError(ffmpeg, error => {
       this.log.error('[%s] Failed to start snapshot process: %s', this.name, error.message);
       finish(error);
-    });
-    ffmpeg.on('exit', (code, signal) => {
-      if (signal) {
-        this.log.error('[%s] Snapshot process was killed with signal %s', this.name, signal);
-        finish(new Error('killed with signal ' + signal));
-      } else if (code === 0) {
-        this.log.debug('[%s] Captured snapshot at %dx%d', this.name, request.width, request.height);
-        finish(undefined, Buffer.concat(snapshotBuffers));
-      } else {
-        this.log.error('[%s] Snapshot process exited with code %d', this.name, code);
-        finish(new Error('Snapshot process exited with code ' + code));
-      }
     });
   }
 
@@ -149,40 +158,41 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
       this.debug('FFMPEG command: ' + this.videoProcessor + ' ' + args.join(' '));
 
-      const ffmpeg = spawn(this.videoProcessor, args, { env: process.env });
-      this.ongoingSessions.set(sessionId, ffmpeg);
-
       let started = false;
-      ffmpeg.stderr.on('data', data => {
-        if (!started) {
+      const ffmpeg = new FfmpegProcess({
+        ffmpegPath: this.videoProcessor,
+        ffmpegArgs: args,
+        logger: this.ffmpegLogger,
+        logLabel: 'VIDEO',
+        startedCallback: () => {
           started = true;
           this.log.debug('[%s] ffmpeg started streaming', this.name);
           callback(); // do not forget to execute callback once set up
-        }
-        this.debug('VIDEO: ' + String(data));
+        },
+        exitCallback: (code, signal) => {
+          if (this.ongoingSessions.get(sessionId) === ffmpeg) {
+            this.ongoingSessions.delete(sessionId);
+          }
+          if (code && code !== 255) {
+            // FfmpegProcess already logged the error.
+            if (!started) {
+              started = true;
+              callback(new Error(`ffmpeg exited with code ${code} and signal ${signal}`));
+            } else {
+              this.controller?.forceStopStreamingSession(sessionId);
+            }
+          }
+        },
       });
-      ffmpeg.on('error', error => {
+      onSpawnError(ffmpeg, error => {
+        this.ongoingSessions.delete(sessionId);
         this.log.error('[%s] Failed to start video stream: %s', this.name, error.message);
         if (!started) {
           started = true;
           callback(new Error('ffmpeg process creation failed'));
         }
       });
-      ffmpeg.on('exit', (code, signal) => {
-        this.ongoingSessions.delete(sessionId);
-        const message = `ffmpeg exited with code ${code} and signal ${signal}`;
-        if (code == null || code === 255) {
-          this.log.debug('[%s] %s (video stream stopped)', this.name, message);
-        } else {
-          this.log.error('[%s] %s', this.name, message);
-          if (!started) {
-            started = true;
-            callback(new Error(message));
-          } else {
-            this.controller?.forceStopStreamingSession(sessionId);
-          }
-        }
-      });
+      this.ongoingSessions.set(sessionId, ffmpeg);
       break;
     }
     case this.hap.StreamRequestTypes.RECONFIGURE: {
@@ -196,7 +206,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       this.ongoingSessions.delete(sessionId);
       this.pendingSessions.delete(sessionId);
       try {
-        ffmpeg?.kill('SIGKILL');
+        ffmpeg?.stop();
       } catch (error) {
         this.log.error('[%s] Error terminating the video process: %s', this.name, error);
       }
@@ -206,6 +216,12 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     }
     }
   }
+
+  // ffmpeg's stderr output goes to `info`, so only surface it in debug mode.
+  private readonly ffmpegLogger = {
+    info: (message: string) => this.debug(message),
+    error: (message: string) => this.log.error('[%s] %s', this.name, message.trimEnd()),
+  };
 
   private debug(message: string) {
     if (this.options.debug) {
