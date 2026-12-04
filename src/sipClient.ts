@@ -8,7 +8,9 @@ import {
   generateBranch,
   generateTag,
   parse,
+  parseUri,
   stringify,
+  stringifyUri,
   type SipMessage,
   type SipRemoteInfo,
   type SipRequest,
@@ -123,7 +125,7 @@ interface SipClientEvents {
  *
  * With `sipServerIP` set, it registers with that registrar as `sipUsername`
  * from a random local port. Otherwise it listens on `sipServerPort` for
- * direct (P2P) calls.
+ * direct (P2P) calls, only to `sipUsername` if one is set.
  *
  * Only one call is handled at a time; others get 486 Busy Here.
  */
@@ -332,6 +334,20 @@ export class SipClient extends EventEmitter<SipClientEvents> {
   }
 
   private async onInvite(stack: SipStack, dialog: Dialog, remote: SipRemoteInfo): Promise<void> {
+    // P2P: anyone on the network can reach the port, so only take calls
+    // addressed to the configured user. (A registrar only routes our own
+    // calls to us.)
+    if (!this.server && this.username) {
+      const uri = dialog.request?.uri;
+      const parsed = typeof uri === 'string' ? parseUri(uri) : uri;
+      if (parsed?.user !== this.username) {
+        const target = typeof uri === 'string' ? uri : uri ? stringifyUri(uri) : 'unknown';
+        this.log.info('[%s] Rejecting SIP call to %s from %s', this.name, target, remote.address);
+        await dialog.reject(404, 'Not Found').catch(() => {});
+        return;
+      }
+    }
+
     if (this.call && !this.call.isEnded) {
       this.log.info('[%s] Rejecting call while another is in progress', this.name);
       await dialog.reject(486, 'Busy Here').catch(() => {});
