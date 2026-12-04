@@ -161,17 +161,35 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
       this.log.info('[%s] Starting video stream (%dx%d, %d fps, %d kbps, %d mtu)', this.name, width, height, fps, maxBitrate, mtu);
 
+      const { cameraURL } = this.config;
+      let vcodec = this.config.vcodec || 'libx264';
+      if (vcodec === 'copy' && !cameraURL) {
+        vcodec = 'libx264'; // the black screen fallback is raw video, so it can't be copied
+      }
+      // Default to low-latency x264 settings; other encoders have no sensible shared default.
+      const encoderOptions = this.config.encoderOptions ?? (vcodec === 'libx264' ? '-preset ultrafast -tune zerolatency' : '');
+
       // Use the camera stream if configured (format auto-detected unless `cameraFormat` is set), otherwise a black screen.
-      const input = this.config.cameraURL
-        ? [...this.cameraInput(this.config.cameraURL), '-map', '0:v:0', '-vf', scaleFilter(width, height)]
-        : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`, '-map', '0:v:0'];
+      const input = cameraURL
+        ? this.cameraInput(cameraURL)
+        : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`];
+
+      // In copy mode the camera's video is passed through as-is: no scaling, frame rate or bitrate control.
+      const encoding = vcodec === 'copy'
+        ? []
+        : [
+          ...(cameraURL ? ['-vf', scaleFilter(width, height)] : []),
+          '-pix_fmt', 'yuv420p', '-r', String(fps),
+          '-b:v', `${maxBitrate}k`, '-bufsize', `${2 * maxBitrate}k`, '-maxrate', `${maxBitrate}k`,
+        ];
 
       const args = [
         '-hide_banner',
         ...input,
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', String(fps),
+        '-map', '0:v:0',
+        '-c:v', vcodec, ...encoderOptions.split(/\s+/).filter(Boolean),
+        ...encoding,
         '-an', '-sn', '-dn',
-        '-b:v', `${maxBitrate}k`, '-bufsize', `${2 * maxBitrate}k`, '-maxrate', `${maxBitrate}k`,
         '-payload_type', String(payloadType), '-ssrc', String(videoSSRC),
         '-f', 'rtp',
       ];
