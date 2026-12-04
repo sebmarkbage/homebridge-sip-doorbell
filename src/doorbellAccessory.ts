@@ -29,7 +29,7 @@ export class DoorbellCameraAccessory {
       .setCharacteristic(hap.Characteristic.Model, config.model ?? PLUGIN_NAME)
       .setCharacteristic(hap.Characteristic.SerialNumber, config.serialNumber ?? accessory.UUID);
 
-    const delegate = new StreamingDelegate(hap, log, accessory.displayName, {
+    const delegate = new StreamingDelegate(hap, log, accessory.displayName, config, {
       videoProcessor: platform.config.videoProcessor,
       debug: platform.config.debug ?? false,
     });

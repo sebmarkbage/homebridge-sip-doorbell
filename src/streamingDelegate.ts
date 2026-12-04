@@ -17,6 +17,8 @@ import type {
   StreamSessionIdentifier,
 } from 'homebridge';
 
+import type { DoorbellConfig } from './config.js';
+
 type SessionInfo = {
   address: string; // address of the HAP controller
 
@@ -58,6 +60,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     private readonly hap: HAP,
     private readonly log: Logging,
     private readonly name: string,
+    private readonly config: DoorbellConfig,
     private readonly options: StreamingDelegateOptions,
   ) {
     this.videoProcessor = options.videoProcessor || defaultFfmpegPath;
@@ -73,9 +76,15 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       }
     };
 
+    const { width, height } = request;
+    // Without a still image URL, fall back to a black frame.
+    const input = this.config.cameraStillImageURL
+      ? ['-i', this.config.cameraStillImageURL, '-vf', `scale=${width}:${height}`]
+      : ['-f', 'lavfi', '-i', `color=c=black:s=${width}x${height}`];
+
     const ffmpeg = new FfmpegProcess({
       ffmpegPath: this.videoProcessor,
-      ffmpegArgs: ['-f', 'lavfi', '-i', `color=c=black:s=${request.width}x${request.height}`, '-frames:v', '1', '-f', 'mjpeg', '-'],
+      ffmpegArgs: [...input, '-frames:v', '1', '-f', 'mjpeg', '-'],
       logger: this.ffmpegLogger,
       logLabel: 'SNAPSHOT',
       stdoutCallback: (data: Buffer) => snapshotBuffers.push(data),
@@ -83,7 +92,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         if (signal) {
           finish(new Error('Snapshot process was killed with signal ' + signal));
         } else if (code === 0) {
-          this.log.debug('[%s] Captured snapshot at %dx%d', this.name, request.width, request.height);
+          this.log.debug('[%s] Captured snapshot at %dx%d', this.name, width, height);
           finish(undefined, Buffer.concat(snapshotBuffers));
         } else {
           finish(new Error('Snapshot process exited with code ' + code));
