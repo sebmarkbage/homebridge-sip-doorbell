@@ -42,7 +42,8 @@
     "watch": "npm run build && npm run dev:config && nodemon"
   },
   "dependencies": {
-    "@homebridge/camera-utils": "^3.0.0"
+    "@homebridge/camera-utils": "^3.0.0",
+    "@vexyl.ai/sip": "^1.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

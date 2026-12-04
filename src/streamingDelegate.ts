@@ -18,6 +18,7 @@ import type {
 } from 'homebridge';
 
 import type { DoorbellConfig } from './config.js';
+import type { SipClient } from './sipClient.js';
 
 type SessionInfo = {
   address: string; // address of the HAP controller
@@ -77,6 +78,8 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     private readonly log: Logging,
     private readonly name: string,
     private readonly config: DoorbellConfig,
+    // Not used yet. Will answer the current call when Talk is pressed and hang it up when the stream ends.
+    private readonly sip: SipClient,
     private readonly options: StreamingDelegateOptions,
   ) {
     this.videoProcessor = options.videoProcessor || defaultFfmpegPath;

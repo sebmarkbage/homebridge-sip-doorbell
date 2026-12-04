@@ -3,6 +3,7 @@ import type { DoorbellController, PlatformAccessory } from 'homebridge';
 import type { DoorbellConfig } from './config.js';
 import type { SipDoorbellPlatform } from './platform.js';
 import { PLUGIN_NAME } from './settings.js';
+import { SipClient } from './sipClient.js';
 import { StreamingDelegate } from './streamingDelegate.js';
 
 /**
@@ -11,6 +12,7 @@ import { StreamingDelegate } from './streamingDelegate.js';
  */
 export class DoorbellCameraAccessory {
   private readonly controller: DoorbellController;
+  private readonly sip: SipClient;
 
   constructor(
     private readonly platform: SipDoorbellPlatform,
@@ -29,7 +31,10 @@ export class DoorbellCameraAccessory {
       .setCharacteristic(hap.Characteristic.Model, config.model ?? PLUGIN_NAME)
       .setCharacteristic(hap.Characteristic.SerialNumber, config.serialNumber ?? accessory.UUID);
 
-    const delegate = new StreamingDelegate(hap, log, accessory.displayName, config, {
+    this.sip = new SipClient(log, accessory.displayName, config);
+    this.sip.on('call', () => this.ring());
+
+    const delegate = new StreamingDelegate(hap, log, accessory.displayName, config, this.sip, {
       videoProcessor: platform.config.videoProcessor,
       debug: platform.config.debug ?? false,
     });
@@ -65,6 +70,15 @@ export class DoorbellCameraAccessory {
     delegate.controller = this.controller;
 
     accessory.configureController(this.controller);
+
+    this.sip.start();
+  }
+
+  /**
+   * Hangs up and disconnects from SIP. Called when Homebridge shuts down.
+   */
+  shutdown(): Promise<void> {
+    return this.sip.stop();
   }
 
   /**

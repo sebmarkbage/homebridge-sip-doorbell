@@ -30,6 +30,16 @@ export class SipDoorbellPlatform implements DynamicPlatformPlugin {
     this.api.on('didFinishLaunching', () => {
       this.setupDoorbells();
     });
+
+    // Homebridge exits once nothing is left running (or after 5s), so this
+    // has time to unregister from SIP and hang up any call.
+    this.api.on('shutdown', () => {
+      for (const doorbell of this.doorbells.values()) {
+        void doorbell.shutdown().catch((err: unknown) => {
+          this.log.error('Failed to shut down doorbell:', err);
+        });
+      }
+    });
   }
 
   /**
