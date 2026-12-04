@@ -45,6 +45,14 @@ function scaleFilter(width: number, height: number): string {
   return `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
 }
 
+/**
+ * Apply a configured maximum to a value requested by HomeKit. Unset maximums leave the request as-is.
+ * Otherwise the maximum is used if the request exceeds it, or always when `force` is set.
+ */
+function applyMax(requested: number, max: number | undefined, force: boolean | undefined): number {
+  return max !== undefined && (force || requested > max) ? max : requested;
+}
+
 export interface StreamingDelegateOptions {
   videoProcessor?: string;
   debug: boolean;
@@ -156,8 +164,16 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       }
       this.pendingSessions.delete(sessionId);
 
-      const { width, height, fps, pt: payloadType, max_bit_rate: maxBitrate, mtu } = request.video;
+      const { pt: payloadType, mtu } = request.video;
       const { address, videoPort, videoSSRC, videoCryptoSuite } = sessionInfo;
+
+      // Limit the requested settings to the configured maximums. A value of 0 means "use the source's",
+      // since it's always below the request: width/height of 0 aren't scaled, an fps of 0 isn't resampled.
+      const { forceMax } = this.config;
+      const width = applyMax(request.video.width, this.config.maxWidth, forceMax);
+      const height = applyMax(request.video.height, this.config.maxHeight, forceMax);
+      const fps = applyMax(request.video.fps, this.config.maxFPS, forceMax);
+      const maxBitrate = applyMax(request.video.max_bit_rate, this.config.maxBitrate, forceMax);
 
       // Use the configured packet size if set, otherwise the MTU HomeKit requested for this network path.
       const packetSize = this.config.packetSize || mtu;
@@ -175,7 +191,7 @@ export class StreamingDelegate implements CameraStreamingDelegate {
       // Use the camera stream if configured (format auto-detected unless `cameraFormat` is set), otherwise a black screen.
       const input = cameraURL
         ? this.cameraInput(cameraURL)
-        : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`];
+        : ['-f', 'lavfi', '-i', `color=c=black:size=${width || request.video.width}x${height || request.video.height}:rate=${fps || request.video.fps}`];
 
       // Filters only apply to the camera stream, not the black screen. `videoFilter` filters run before the
       // default scaling, unless it includes `none`, which disables the default filters.
@@ -185,7 +201,8 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         const noneIndex = filters.indexOf('none');
         if (noneIndex >= 0) {
           filters.splice(noneIndex, 1);
-        } else {
+        } else if (width > 0 || height > 0) {
+          // scale treats a 0 dimension as the source's.
           filters.push(scaleFilter(width, height));
         }
         videoFilter = filters.join(',');
@@ -196,8 +213,9 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         ? []
         : [
           ...(videoFilter ? ['-vf', videoFilter] : []),
-          '-pix_fmt', 'yuv420p', '-r', String(fps),
-          '-b:v', `${maxBitrate}k`, '-bufsize', `${2 * maxBitrate}k`, '-maxrate', `${maxBitrate}k`,
+          '-pix_fmt', 'yuv420p',
+          ...(fps > 0 ? ['-r', String(fps)] : []),
+          ...(maxBitrate > 0 ? ['-b:v', `${maxBitrate}k`, '-bufsize', `${2 * maxBitrate}k`, '-maxrate', `${maxBitrate}k`] : []),
         ];
 
       const args = [
