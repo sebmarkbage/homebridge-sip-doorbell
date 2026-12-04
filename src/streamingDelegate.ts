@@ -45,7 +45,7 @@ export interface StreamingDelegateOptions {
 /**
  * Streams video to HomeKit using ffmpeg.
  *
- * For now this streams a black screen. The SIP side will replace the input source.
+ * Streams `cameraURL` if configured, otherwise a black screen.
  */
 export class StreamingDelegate implements CameraStreamingDelegate {
   controller?: CameraController;
@@ -77,9 +77,10 @@ export class StreamingDelegate implements CameraStreamingDelegate {
     };
 
     const { width, height } = request;
-    // Without a still image URL, fall back to a black frame.
-    const input = this.config.cameraStillImageURL
-      ? ['-i', this.config.cameraStillImageURL, '-vf', `scale=${width}:${height}`]
+    // Prefer the still image URL, then the first frame of the camera stream, then a black frame.
+    const source = this.config.cameraStillImageURL || this.config.cameraURL;
+    const input = source
+      ? ['-i', source, '-map', '0:v:0', '-vf', `scale=${width}:${height}`]
       : ['-f', 'lavfi', '-i', `color=c=black:s=${width}x${height}`];
 
     const ffmpeg = new FfmpegProcess({
@@ -149,9 +150,13 @@ export class StreamingDelegate implements CameraStreamingDelegate {
 
       this.log.info('[%s] Starting video stream (%dx%d, %d fps, %d kbps, %d mtu)', this.name, width, height, fps, maxBitrate, mtu);
 
+      // Use the camera stream if configured (format auto-detected by ffmpeg), otherwise a black screen.
+      const input = this.config.cameraURL
+        ? ['-i', this.config.cameraURL, '-map', '0:v:0', '-vf', `scale=${width}:${height}`]
+        : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`, '-map', '0:v:0'];
+
       const args = [
-        '-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`,
-        '-map', '0:0',
+        ...input,
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', String(fps),
         '-an', '-sn', '-dn',
         '-b:v', `${maxBitrate}k`, '-bufsize', `${2 * maxBitrate}k`, '-maxrate', `${maxBitrate}k`,

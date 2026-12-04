@@ -6,7 +6,7 @@ It connects to a SIP server and listens for calls. When a call is received, the 
 
 It's inspired by the approach in [`spbroot/sipdoorbell`](https://github.com/spbroot/sipdoorbell) but as a single contained plugin using a JS SIP implementation for easy installation.
 
-> Status: early development. Streaming currently shows a black screen as the video source.
+> Status: early development. Streaming uses `cameraURL` as the video source if set, otherwise a black screen.
 
 ## Configuration
 
