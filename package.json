@@ -3,7 +3,6 @@
   "displayName": "Homebridge SIP Doorbell",
   "type": "module",
   "version": "0.1.0",
-  "private": true,
   "description": "Exposes SIP doorbells to HomeKit as Doorbell Camera accessories.",
   "author": "Sebastian Markbåge",
   "license": "MIT",
