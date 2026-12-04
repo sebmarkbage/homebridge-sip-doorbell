@@ -177,11 +177,25 @@ export class StreamingDelegate implements CameraStreamingDelegate {
         ? this.cameraInput(cameraURL)
         : ['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}:rate=${fps}`];
 
+      // Filters only apply to the camera stream, not the black screen. `videoFilter` filters run before the
+      // default scaling, unless it includes `none`, which disables the default filters.
+      let videoFilter = '';
+      if (cameraURL) {
+        const filters = (this.config.videoFilter ?? '').split(',').map((f) => f.trim()).filter(Boolean);
+        const noneIndex = filters.indexOf('none');
+        if (noneIndex >= 0) {
+          filters.splice(noneIndex, 1);
+        } else {
+          filters.push(scaleFilter(width, height));
+        }
+        videoFilter = filters.join(',');
+      }
+
       // In copy mode the camera's video is passed through as-is: no scaling, frame rate or bitrate control.
       const encoding = vcodec === 'copy'
         ? []
         : [
-          ...(cameraURL ? ['-vf', scaleFilter(width, height)] : []),
+          ...(videoFilter ? ['-vf', videoFilter] : []),
           '-pix_fmt', 'yuv420p', '-r', String(fps),
           '-b:v', `${maxBitrate}k`, '-bufsize', `${2 * maxBitrate}k`, '-maxrate', `${maxBitrate}k`,
         ];
