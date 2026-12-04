@@ -32,7 +32,13 @@ export class DoorbellCameraAccessory {
       .setCharacteristic(hap.Characteristic.SerialNumber, config.serialNumber ?? accessory.UUID);
 
     this.sip = new SipClient(log, accessory.displayName, config);
-    this.sip.on('call', () => this.ring());
+    this.sip.on('call', call => {
+      this.ring();
+      // Auto-answer the call for now. TODO: Move this to respond to the Talk button.
+      call.answer().catch(err => {
+        log.error('Failed to answer SIP call:', err);
+      });
+    });
 
     const delegate = new StreamingDelegate(hap, log, accessory.displayName, config, this.sip, {
       videoProcessor: platform.config.videoProcessor,
