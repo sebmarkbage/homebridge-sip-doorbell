@@ -1,9 +1,11 @@
 import { EventEmitter } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Dialog } from '@vexyl.ai/sip/stack';
 import type { Logging } from 'homebridge';
 
 import { CallAudioSender } from './callAudioSender.js';
+import { fixInboundDialogRoute } from './dialogRouting.js';
 import { sendDtmf } from './dtmf.js';
 
 /**
@@ -12,11 +14,16 @@ import { sendDtmf } from './dtmf.js';
  * - `active`: the call is connected.
  * - `ended`: the call is over, for whatever reason. Final.
  */
+/** RFC 3261's transaction timeout is 32s; a doorbell on the LAN answers well within this. */
+const BYE_TIMEOUT_MS = 5_000;
+
 export type SipCallState = 'ringing' | 'answering' | 'active' | 'ended';
 
 export interface SipCallOptions {
   /** RTP payload type of the audio codec: 0 = PCMU, 8 = PCMA. */
   payloadType: number;
+  /** The SIP transport, which in-dialog requests (BYE, INFO) must use. */
+  transport: 'udp' | 'tcp';
   /** DTMF digits to send right after picking up. */
   answerDtmf?: string;
   /** DTMF digits to send before hanging up an active call. */
@@ -156,7 +163,7 @@ export class SipCall extends EventEmitter<SipCallEvents> {
           this.log.error('[%s] Failed to send hangup DTMF:', this.name, err);
         });
       }
-      await this.dialog.bye();
+      await this.bye();
       break;
     case 'answering':
     case 'ended':
@@ -164,10 +171,32 @@ export class SipCall extends EventEmitter<SipCallEvents> {
     }
   }
 
+  /**
+   * Sends BYE. The library ends the call on any response, even a rejection,
+   * and never if there's none, so check.
+   */
+  private async bye(): Promise<void> {
+    if (this.dialog.state === 'ended') {
+      // The doorbell hung up itself, e.g. on the hangup DTMF.
+      return;
+    }
+    const timeout = sleep(BYE_TIMEOUT_MS, 'timeout' as const, { ref: false });
+    const response = await Promise.race([this.dialog.bye(), timeout]);
+    if (response === 'timeout') {
+      this.log.warn('[%s] No response to BYE after %ds; ending the call anyway', this.name, BYE_TIMEOUT_MS / 1000);
+      (this.dialog as unknown as { _end(reason: string): void })._end('bye-timeout');
+    } else if (response && (response.status < 200 || response.status >= 300)) {
+      this.log.warn('[%s] Doorbell rejected BYE: %d %s', this.name, response.status, response.reason);
+    } else {
+      this.log.debug('[%s] BYE accepted', this.name);
+    }
+  }
+
   private async accept(): Promise<void> {
     this.setState('answering');
     try {
       await this.dialog.accept({ payloadType: this.options.payloadType });
+      fixInboundDialogRoute(this.dialog, this.options.transport);
     } catch (err) {
       // The caller may have hung up in the meantime.
       if (this.state === 'answering') {

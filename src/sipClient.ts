@@ -166,6 +166,7 @@ export class SipClient extends EventEmitter<SipClientEvents> {
     this.callOptions = {
       // 0 = PCMU (G.711 µ-law), 8 = PCMA (A-law).
       payloadType: config.sipAudioCodec === 'PCMA' ? 8 : 0,
+      transport: this.transport,
       answerDtmf: config.answerDTMF?.trim() || undefined,
       hangupDtmf: config.hangupDTMF?.trim() || undefined,
     };
@@ -258,13 +259,14 @@ export class SipClient extends EventEmitter<SipClientEvents> {
         // The library hands the parsed message objects to these hooks.
         recv: (msg, remote) => {
           const m = msg as unknown as SipMessage;
+          this.log.debug('[%s] SIP << %s:%s\n%s', this.name, remote?.address, remote?.port, stringify(m));
           if ('status' in m && remote?.local) {
             responseFlows.set(m.headers['call-id']!, remote.local.port);
           }
         },
         // Runs on every outgoing message right before it is serialized, after
         // the library has filled in its own defaults.
-        send: msg => {
+        send: (msg, target) => {
           const m = msg as unknown as SipMessage;
           // The library hardcodes "Vexyl-SIP/1.0" with no option to change it.
           if ('method' in m) {
@@ -275,6 +277,8 @@ export class SipClient extends EventEmitter<SipClientEvents> {
           if (this.transport === 'tcp') {
             addTcpTransport(m);
           }
+          const to = target as { protocol?: string; address?: string; port?: number } | undefined;
+          this.log.debug('[%s] SIP >> %s %s:%s\n%s', this.name, to?.protocol, to?.address, to?.port, stringify(m));
         },
       },
     });
