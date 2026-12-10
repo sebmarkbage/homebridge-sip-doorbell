@@ -114,11 +114,6 @@ npm install
 
 `npm run dev:reset` generates a new random bridge username (MAC address) each time, so iOS sees a brand new bridge and doesn't get stuck on a stale pairing. Remove the old bridge from the Home app after a reset.
 
-
-### Publishing
-
-Bump the version with `npm version patch|minor|major`, then `npm publish`. `prepublishOnly` lints and builds first. Remove `"private": true` from `package.json` before the first publish.
-
 ## License
 
 [MIT](./LICENSE) © Sebastian Markbåge
